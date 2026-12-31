@@ -33,6 +33,15 @@ async function build(id,lod){
   let mn=[1e9,1e9,1e9],mx=[-1e9,-1e9,-1e9];for(const p of items){const b=bounds(p);p._b=b;for(let k=0;k<3;k++){mn[k]=Math.min(mn[k],b.mn[k]);mx[k]=Math.max(mx[k],b.mx[k])}}
   const len=mx[2]-mn[2],s=100,tr=T(-(mn[0]+mx[0])/2*s,-mn[1]*s,-(mn[2]+mx[2])/2*s,s);
   for(const p of items){transformPrimitive(p,tr);p._b=bounds(p)}
+  // 2b. headlight lenses share the window glass material: give them their own so windows can be dark and lenses clear
+  const split=[];for(const p of items){const m=p.getMaterial();if(!m||!/Window_Material/.test(m.getName()))continue;
+    const P=p.getAttribute('POSITION'),ix=p.getIndices(),n=ix.getCount(),A=[],B=[],a=[],c=[0,0,0];
+    for(let i=0;i<n;i+=3){c[0]=c[1]=c[2]=0;for(let k=0;k<3;k++){P.getElement(ix.getScalar(i+k),a);for(let j=0;j<3;j++)c[j]+=a[j]/3}
+      const lens=c[1]<.98&&(c[2]>1.05||c[2]<-1.5)&&Math.abs(c[0])>.25;(lens?B:A).push(ix.getScalar(i),ix.getScalar(i+1),ix.getScalar(i+2))}
+    if(!B.length)continue;let lm=R.listMaterials().find(x=>x.getName()==='glass_light');if(!lm)lm=m.clone().setName('glass_light').setRoughnessFactor(.031).setBaseColorFactor([.05,.05,.06,.2]);
+    const q=p.clone();for(const s of q.listSemantics())q.setAttribute(s,q.getAttribute(s).clone());const mk=v=>doc.createAccessor().setType('SCALAR').setArray(new Uint32Array(v)).setBuffer(buf);
+    q.setIndices(mk(B)).setMaterial(lm);q._b=p._b;p.setIndices(mk(A));split.push(q)}
+  items.push(...split);
   // 3. bucket by part + material
   const buckets=new Map();
   for(const p of items){const m=p.getMaterial(),name=m?.getName()||'';let part='body';
