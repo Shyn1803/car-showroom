@@ -25,6 +25,8 @@ export function createCore(canvas) {
   const core = {
     get dirty() { return dirty; }, set dirty(v) { dirty = v; if (v) core.wake?.(); },
     renderer, scene, camera, width: 1, height: 1, portrait: false, scale: 1, maxScale: 1, hold: 0, fps: 60, ema: 16.7,
+    // Phones: how far to raise the picture (share of its height) and how far to step back, so the subject sits above the words.
+    view: { road: 0.13, roadFar: 1, car: 0.2, carFar: 1, hall: 0 },
     invalidate() { core.dirty = true; },
   };
 

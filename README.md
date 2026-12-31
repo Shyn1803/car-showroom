@@ -58,6 +58,7 @@ Phông chữ: Archivo và Be Vietnam Pro (SIL Open Font License).
 cd pipeline && npm install
 node e2e.mjs ../dist                  # hành vi: cần số, cuộn, showroom, bàn phím, điện thoại, giảm chuyển động
 node regress.mjs ../dist              # các lỗi đã sửa sau khi rà soát mã
+node overlap.mjs ../dist - 390x664+81 360x660+56/en 844x390   # chữ đè nhau, đè lên xe, tràn màn hình trên điện thoại (+81: thanh địa chỉ)
 node perf.mjs ../dist 1920x1080 12    # nhịp khung hình khi cuộn hết trang
 node bench.mjs ../dist 1920x1080      # thời gian GPU từng cảnh
 node cars.mjs ../dist 1920x1080       # thời gian GPU của từng xe trên đường

@@ -24,7 +24,7 @@ export function createSlider(core, env) {
   const group = new THREE.Group(); group.position.set(PX, 0, ZR); group.rotation.y = TURN; core.scene.add(group);
   const u = {
     uTop: { value: [new THREE.Color(), new THREE.Color()] }, uBot: { value: [new THREE.Color(), new THREE.Color()] }, uFlo: { value: [new THREE.Color(), new THREE.Color()] },
-    uP: { value: [new THREE.Vector4(), new THREE.Vector4()] }, uSplit: { value: -99 }, uEdge: { value: 0 }, uLit: { value: 1 }, uHead: { value: new THREE.Vector4(0, 0, 0, 0) },
+    uP: { value: [new THREE.Vector4(), new THREE.Vector4()] }, uSplit: { value: -99 }, uEdge: { value: 0 }, uLit: { value: 1 }, uShy: { value: 0 }, uHead: { value: new THREE.Vector4(0, 0, 0, 0) },
   };
   // Five walls in one mesh. u runs along each wall so one material covers them all; the way out is an opening in the right-hand wall.
   const P = [], U = [], I = [], { left, mouth, back, front, high } = ROOM, quad = (a, b, c, d, ua, ub) => { const k = P.length / 3; P.push(...a, ...b, ...c, ...d); U.push(ua, ub, ub, ua); I.push(k, k + 1, k + 2, k, k + 2, k + 3); };
@@ -78,7 +78,7 @@ void main(){
   const frame = both(new THREE.Mesh(mergeBoxes(rim), lightMat(0xf2f7ff, 2.6))); frame.rotation.y = -TURN; frame.position.set(mouth - 0.05, 0, PX); group.add(frame);
   const floor = new MirrorFloor({
     width: ROOM.mouth - ROOM.left, depth: 57, r0: 0.16, strength: 0.95, blur: 0.0042, lod: 1.5, uniforms: u,
-    glsl: /* glsl */`${ROOM_GLSL}uniform vec4 uHead;
+    glsl: /* glsl */`${ROOM_GLSL}uniform vec4 uHead;uniform float uShy;
 ${TO_ROOM}
 vec4 floorBase(vec3 w){
   w=toRoom(w);
@@ -92,7 +92,7 @@ vec4 floorBase(vec3 w){
   // headlight spill
   vec2 q=w.xz-uHead.xy;c+=uHead.w*vec3(.8,.9,1.)*exp(-dot(q,q)*.22)*.32;
   float d=w.x-uSplit;c+=uEdge*vec3(.72,.9,1.)*exp(-abs(d)*1.4)*.5;
-  return vec4(c*uLit,mix(.62,1.15,dark));
+  return vec4(c*uLit,mix(.62,1.15,dark)*(1.-uShy*dark*smoothstep(11.5,14.,w.z)));
 }` });
   floor.position.set((ROOM.left + ROOM.mouth) / 2, 0, ROOM.back + 28.5); floor.renderOrder = 4; group.add(floor);
 
@@ -125,16 +125,26 @@ vec4 floorBase(vec3 w){
   const setRoom = (slot, i) => { const r = ROOMS[i]; u.uTop.value[slot].set(r.top); u.uBot.value[slot].set(r.bot); u.uFlo.value[slot].set(r.flo); u.uP.value[slot].set(...r.p); };
 
   const NONE = { x: 0, z: 0, yaw: 0, pitch: 0 };
+  const EYE = 1.62, lookY = () => (core.portrait ? 1.35 : 1.42);
+  slots.forEach((s) => { s.rise = Math.max(...s.letters.map((l) => { l.geometry.computeBoundingBox(); return l.geometry.boundingBox.max.y * l.scale.y; })); });
+  const scaleWords = () => slots.forEach((s) => { const k = Math.min(S.view * 0.86 / s.width, core.portrait ? 2.2 : 2.25); s.word.scale.setScalar(k); s.word.position.set(0, 0, -2.7); s.k = k; s.base = (core.portrait ? 1.7 : 1.62 + (2.25 - k) * 0.42) / k; });
   const S = {
-    group, floor, index: 5, from: -1, t: 1, busy: false, reduced: false, view: 10, off: { x: 0, z: 0, yaw: 0, pitch: 0 }, lit: u.uLit, tone: () => ROOMS[S.index].tone, slots,
+    group, floor, index: 5, from: -1, t: 1, busy: false, reduced: false, view: 10, free: null, lift: 0, mid: 0, off: { x: 0, z: 0, yaw: 0, pitch: 0 }, lit: u.uLit, shy: u.uShy, tone: () => ROOMS[S.index].tone, slots,
     layout() {
       const a = core.width / core.height, half = Math.tan(THREE.MathUtils.degToRad(15));
-      S.dist = Math.max(9.3, 6.4 / (2 * half * a));
-      S.view = 2 * half * (S.dist + 3) * a;
-      slots.forEach((s) => { const k = Math.min(S.view * 0.86 / s.width, core.portrait ? 2.2 : 2.25); s.word.scale.setScalar(k); s.word.position.set(0, 0, -2.7); s.k = k; s.base = (core.portrait ? 1.7 : 1.62 + (2.25 - k) * 0.42) / k; });
-      core.camera.up.set(0, 1, 0);
+      S.dist = Math.max(9.3, 6.4 / (2 * half * a)); S.lift = 0; S.mid = core.height / 2;
+      // Small screens: the words take a fixed number of pixels at the bottom, so the car and its name are fitted into what is left above them.
+      const fit = S.free && (core.portrait || core.height < 620), H = core.height, down = (d) => Math.atan((EYE - lookY()) / d);
+      const py = (d, y, z) => { const f = down(d), c = Math.cos(f), s = Math.sin(f), h = d - z, v = y - EYE; return H / 2 * (1 - (h * s + v * c) / (h * c - v * s) / half); };
+      const size = (d) => { S.view = 2 * half * (d + 3) * a; scaleWords(); return [Math.min(...slots.map((s) => py(d, (s.base + s.rise) * s.k, -2.7))), py(d, 0, HOME_Z + 2)]; };
+      let [top, foot] = size(S.dist);
+      if (fit) {
+        const room = S.free.bottom - S.free.top, most = S.dist * 1.9;
+        while (foot - top > room && S.dist < most) { S.dist *= 1.04; [top, foot] = size(S.dist); }
+        S.lift = Math.max(0, foot - S.free.bottom) / H; S.mid = (top + foot) / 2 - S.lift * H;
+      }
     },
-    pose(cam) { cam.position.set(PX - S.dist, 1.62, ZR); cam.look.set(PX, core.portrait ? 1.35 : 1.42, ZR); cam.fov = 30; cam.sx = cam.sy = 0; },
+    pose(cam) { cam.position.set(PX - S.dist, EYE, ZR); cam.look.set(PX, lookY(), ZR); cam.fov = 30; cam.sx = 0; cam.sy = S.lift; },
     show(i) {
       S.index = i; S.t = 1; S.busy = false; S.from = -1;
       setRoom(0, i); setRoom(1, i); u.uSplit.value = 99; u.uEdge.value = 0;

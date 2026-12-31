@@ -26,7 +26,7 @@ const ui = createUI({
   gear: (i) => change(i), step: (d) => change((slider.index + d + 6) % 6), rev: () => { drive.rev(); sound.rev(); core.dirty = true; },
   seek: (v) => scrollTo({ top: toS(v) * range(), behavior: reduced ? 'auto' : 'smooth' }), open: (id) => open(id), hover: (id) => { if (hall.live && !hall.open) { hall.hover = id; core.dirty = true; } },
   car: (d) => { if (hall.open) open(ORDER[(ORDER.indexOf(hall.open.id) + d + ORDER.length) % ORDER.length]); },
-  lang: () => { setLang(getLang() === 'vi' ? 'en' : 'vi'); ui.lang(); ui.chapters(p); core.dirty = true; }, sound: () => sound.toggle(),
+  lang: () => { setLang(getLang() === 'vi' ? 'en' : 'vi'); ui.lang(); ui.chapters(p); fit(); if (p < GONE && !slider.busy) slider.show(slider.index); core.dirty = true; }, sound: () => sound.toggle(),
   again: () => { if (hall?.open) open(null); scrollTo({ top: 0, behavior: 'auto' }); },
 });
 
@@ -40,6 +40,13 @@ function open(id) {
   hall.openCar(id); document.documentElement.classList.toggle('lock', !!id); if (id) ui.sheet(id);
   history.replaceState(null, '', id ? `#xe/${id}` : location.pathname + location.search); core.dirty = true;
 }
+
+// the words are measured, the car is fitted above them
+function fit() {
+  const f = slider.free = ui.free(), H = core.height, above = (y) => 0.5 - (60 + y) / 2 / H, v = core.view; slider.layout();
+  v.road = clamp(above(f.talk), 0.1, 0.27); v.roadFar = 1 + clamp((350 - f.talk + 60) / 350, 0, 0.3);
+  v.car = clamp(above(f.sheet), 0.16, 0.32); v.carFar = clamp(250 / (f.sheet - 60), 1, 1.5); v.hall = clamp((0.64 * H + 84 - f.pick) / H, 0, 0.2);
+  document.documentElement.style.setProperty('--mid', `${Math.round(slider.mid)}px`); }
 
 function apply() {
   const c = core.camera; c.position.copy(cam.position); c.up.set(0, 1, 0); c.lookAt(cam.look); c.fov = cam.fov;
@@ -60,7 +67,7 @@ function step(dt) {
   if (!room && slider.busy) slider.show(slider.index); // nobody can see the rest of the gear change any more
   slider.group.visible = room; if (slider.update(wait ? dt * 2.5 : dt)) live = true;
   const act0 = act; act = inSlider ? 'slider' : hall.open ? 'car' : inHall ? 'hall' : 'drive'; ui.act(act); if (act0 === 'drive' && act !== 'drive') sound.rest();
-  ui.room(p < 0.03); keep = ui.tick(dt);
+  slider.shy.value = core.portrait ? 1 - smooth(START, 0.02, p) : 0; ui.room(p < 0.03); keep = ui.tick(dt);
   if (inSlider) {
     slider.pose(cam); cam.top = 0; slider.lit.value = 1; slider.shadows(); core.scene.environment = slider.env().texture; core.scene.environmentIntensity = 1; hall.group.visible = false;
   } else {
@@ -124,7 +131,7 @@ async function boot() {
   try { await loadAssets((f) => ui.load(0.02 + f * 0.78)); } catch (e) { console.error(e); ui.fail(String(e.message || e)); return; }
   await fonts; bakeNoise(); env = buildEnvironments(core.renderer); mixEnv = createEnvMixer(core.renderer);
   slider = createSlider(core, env); drive = createDrive(core, slider); drive.setHero(5); hall = createShowroom(core); slider.reduced = hall.reduced = reduced; drive.calm = reduced;
-  const floors = [slider.floor, drive.floor, hall.floor]; core.onscale = () => { floors.forEach((f) => f.setSize(core)); }; core.onscale(); slider.layout(); ui.labels(hall.cars); ui.measure();
+  const floors = [slider.floor, drive.floor, hall.floor]; core.onscale = () => { floors.forEach((f) => f.setSize(core)); }; core.onscale(); fit(); ui.labels(hall.cars); ui.measure();
   // Warm-up behind the loader: compile every shader variant and upload every texture now, so nothing hitches later.
   slider.show(4); ui.load(0.84);
   core.scene.environment = env.studio.texture; [slider.group, hall.group].forEach((g) => { g.visible = true; }); drive.setVisible(true); drive.update(0.95, 0); slider.slots.forEach((s) => { s.car.group.visible = s.word.visible = true; });
@@ -149,7 +156,7 @@ function bind() {
     // A phone hiding its address bar changes the window, not the canvas (100lvh): nothing to rebuild, and touching the scroll would fight the finger.
     if (cv.clientWidth === core.width && cv.clientHeight === core.height) { ui.measure(); core.dirty = true; return; }
     resizing ??= target; clearTimeout(rz); // the track is measured in vh: keep the place in the drive, not the pixel offset
-    rz = setTimeout(() => { core.resize(); ui.measure(); slider.layout(); if (p < GONE) { slider.show(slider.index); ui.shift(slider.index, true); } target = resizing; scrollTo(0, toS(target) * range()); resizing = null; core.dirty = true; }, 60);
+    rz = setTimeout(() => { core.resize(); ui.measure(); fit(); if (p < GONE) { slider.show(slider.index); ui.shift(slider.index, true); } target = resizing; scrollTo(0, toS(target) * range()); resizing = null; core.dirty = true; }, 60);
   });
   document.addEventListener('visibilitychange', () => { sound.mute(document.hidden); if (document.hidden) halt(); else resume(); });
   cv.addEventListener('pointerdown', (e) => { if (e.button) return; drag = { x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, moved: 0 }; cv.setPointerCapture(e.pointerId); hall.dragging = act === 'hall' || act === 'car'; });
@@ -169,8 +176,10 @@ function bind() {
   });
   cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); halt(); }); cv.addEventListener('webglcontextrestored', () => location.reload());
 }
+// Where the car on show is on the screen, in pixels: used by the layout checks.
+const carRect = (g) => { const v = new THREE.Vector3(), q = [Infinity, Infinity, -Infinity, -Infinity]; for (const x of [-0.95, 0.95]) for (const y of [0, 1.2]) for (const z of [-2.2, 2.2]) { v.set(x, y, z); g.localToWorld(v).project(core.camera); const X = (v.x + 1) / 2 * core.width, Y = (1 - v.y) / 2 * core.height; q[0] = Math.min(q[0], X); q[1] = Math.min(q[1], Y); q[2] = Math.max(q[2], X); q[3] = Math.max(q[3], Y); } return q; };
 window.__app = {
-  goto: jump, slide: (i, now) => { if (now) { slider.show(i); ui.shift(i, true); ui.slide(i, false); ui.tone(slider.tone()); } else change(i); }, open, state: () => ({ act, p, target, slide: slider?.index, hero: slider?.hero.car.id ?? null, z: slider?.hero.car.group.position.z, eye: core?.camera.position.toArray(), seen: slider?.hero.car.group.position.clone().setY(0.6).project(core.camera).toArray(), busy: slider?.busy, open: hall?.open?.id ?? null, sy: cam.sy, glide: hall?.k, spin: hall?.orbit.vaz, sounding: sound.level, running, revving: (drive?.revT ?? 9) < 1.6, fuming: !!drive?.fuming, letter: slider?.hero.letters[0].position.y / slider?.hero.base }),
+  goto: jump, slide: (i, now) => { if (now) { slider.show(i); ui.shift(i, true); ui.slide(i, false); ui.tone(slider.tone()); } else change(i); }, open, state: () => ({ act, p, target, slide: slider?.index, hero: slider?.hero.car.id ?? null, z: slider?.hero.car.group.position.z, eye: core?.camera.position.toArray(), seen: slider?.hero.car.group.position.clone().setY(0.6).project(core.camera).toArray(), rect: slider && slider.hero.car.group.visible ? carRect(slider.hero.car.group) : null, busy: slider?.busy, open: hall?.open?.id ?? null, sy: cam.sy, glide: hall?.k, spin: hall?.orbit.vaz, sounding: sound.level, running, revving: (drive?.revT ?? 9) < 1.6, fuming: !!drive?.fuming, letter: slider?.hero.letters[0].position.y / slider?.hero.base }),
   stats: () => ({ calls: core.renderer.info.render.calls, triangles: core.renderer.info.render.triangles, dpr: +core.scale.toFixed(2), cal: core.cal, fps: Math.round(core.fps), frames: core.frames, ticks, programs: core.renderer.info.programs.length, textures: core.renderer.info.memory.textures }), setDpr: (n) => core.setScale(n), draw: () => { core.dirty = true; },
   // GPU cost of the current view in ms: draw it n times, then force the queue to finish. `skip` leaves out the mirror pass or named groups.
   bench: (n = 24, skip = '') => {

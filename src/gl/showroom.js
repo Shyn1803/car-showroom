@@ -124,13 +124,13 @@ void main(){float d=length(vW.xz-vec2(0.,370.)),k=fwidth(d);float sh=1.-smoothst
       const a = Math.atan2(dx, dz) + S.yaw * R, k = S.k; const pt = Math.atan2(dy, L) + S.pitch * R;
       cam.look.set(cam.position.x + Math.sin(a) * L, cam.position.y + Math.tan(pt) * L, cam.position.z + Math.cos(a) * L);
       if (k > 0) {
-        const c = S.cur, o = S.orbit, r = (c.s.r ?? 7.3) * (core.portrait ? 1.65 : 1), e = o.el * R, z = o.az * R, ty = c.s.p[1] + (core.portrait ? 0.4 : 0.55);
+        const c = S.cur, o = S.orbit, r = (c.s.r ?? 7.3) * (core.portrait ? 1.65 * core.view.carFar : 1), e = o.el * R, z = o.az * R, ty = c.s.p[1] + (core.portrait ? 0.4 : 0.55);
         v1.set(c.s.p[0] + r * Math.sin(z) * Math.cos(e), Math.min(6.4, ty + r * Math.sin(e)), c.s.p[2] + r * Math.cos(z) * Math.cos(e));
         v1.z = Math.min(Z1 - 1, v1.z); v1.x = clamp(v1.x, -X + 1, X - 1);
         v2.set(c.s.p[0], ty, c.s.p[2]);
         const b = S.blend; if (b) { const q = b.t < 0.5 ? 4 * b.t ** 3 : 1 - (-2 * b.t + 2) ** 3 / 2; v1.lerpVectors(b.p, v1, q); v2.lerpVectors(b.l, v2, q); v1.z -= Math.sin(q * Math.PI) * 1.6; }
         S.lp.copy(v1); S.ll.copy(v2);
-        cam.position.lerp(v1, k); cam.look.lerp(v2, k); cam.fov += (36 - cam.fov) * k; cam.sx += ((core.portrait ? 0 : 0.17) - cam.sx) * k; cam.sy += ((core.portrait ? 0.2 : 0) - (cam.sy || 0)) * k;
+        cam.position.lerp(v1, k); cam.look.lerp(v2, k); cam.fov += (36 - cam.fov) * k; cam.sx += ((core.portrait ? 0 : 0.17) - cam.sx) * k; cam.sy += ((core.portrait ? core.view.car : 0) - (cam.sy || 0)) * k;
       }
     },
     k: 0, cur: cars[2], blend: null, lp: new THREE.Vector3(), ll: new THREE.Vector3(),

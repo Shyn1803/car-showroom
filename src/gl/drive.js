@@ -240,17 +240,17 @@ vec4 floorBase(vec3 w){
     // room: writes the gear-lever camera. Leaving it, the camera first closes in on the lane, then runs ahead of the car.
     pose(p, cam, room) {
       const k = sample(p), az = k[1] * Math.PI / 180, el = k[2] * Math.PI / 180, port = core.portrait;
-      const top = smooth(40, 80, k[2]), r = k[3] * (port ? 1.5 + 0.55 * smooth(0.5, 0.56, p) * (1 - smooth(0.69, 0.74, p)) + 1.05 * smooth(0.86, 0.9, p) * (1 - smooth(0.945, 0.97, p)) : 1), tz = k[6] + k[7] * k[10];
+      const top = smooth(40, 80, k[2]), r = k[3] * (port ? 1.5 * (1 + (core.view.roadFar - 1) * (1 - smooth(0.68, 0.73, p))) + 0.55 * smooth(0.5, 0.56, p) * (1 - smooth(0.69, 0.74, p)) + 1.05 * smooth(0.86, 0.9, p) * (1 - smooth(0.945, 0.97, p)) : 1), tz = k[6] + k[7] * k[10];
       cam.look.set(k[4], k[5], tz);
       cam.position.set(k[4] + r * Math.sin(az) * Math.cos(el), Math.max(0.34, k[5] + r * Math.sin(el)), tz + r * Math.cos(az) * Math.cos(el));
       // a phone needs more distance than the tunnel is wide: slide along the wall instead of going through it
       const walls = (x) => (port ? x / (1 + (x / 5.7) ** 6) ** (1 / 6) : x); if (p >= 0.075 && p < 0.7) cam.position.x = walls(cam.position.x);
-      cam.fov = k[8]; cam.sx = port ? 0 : k[9] + (p < 0.69 ? Math.max(0, 1.78 - core.width / core.height) * 0.3 : 0); cam.sy = port && p < 0.69 ? 0.13 : 0; cam.top = top;
+      cam.fov = k[8]; cam.sx = port ? 0 : k[9] + (p < 0.69 ? Math.max(0, 1.78 - core.width / core.height) * 0.3 : 0); cam.sy = port ? core.view.road * (1 - smooth(0.68, 0.73, p)) + core.view.hall * smooth(0.95, 0.985, p) : 0; cam.top = top;
       if (p < 0.075) {
         const l = lane(k[10]); cam.position.x = walls(cam.position.x + l.x); cam.look.x += l.x; room(from);
         const side = smooth(START, port ? 0.021 : 0.027, p), along = smooth(port ? 0.006 : START, port ? 0.032 : 0.034, p), eye = smooth(START, 0.024, p), mix = THREE.MathUtils.lerp;
         cam.position.set(mix(from.position.x, cam.position.x, side), mix(from.position.y, cam.position.y, side), mix(from.position.z, cam.position.z, along));
-        cam.look.lerpVectors(from.look, cam.look, eye); cam.fov = mix(from.fov, cam.fov, along); cam.sx *= along; cam.sy *= smooth(0.02, 0.066, p);
+        cam.look.lerpVectors(from.look, cam.look, eye); cam.fov = mix(from.fov, cam.fov, along); cam.sx *= along; cam.sy = mix(from.sy, cam.sy, smooth(0.02, 0.066, p));
       }
       if (D.revT < 0.6 && !D.calm) { const s = 0.006 * (1 - D.revT / 0.6); cam.position.x += (Math.random() - 0.5) * s; cam.position.y += (Math.random() - 0.5) * s; }
     },
