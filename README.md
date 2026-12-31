@@ -56,6 +56,7 @@ Phông chữ: Archivo và Be Vietnam Pro (SIL Open Font License).
 ```bash
 cd pipeline && npm install
 node e2e.mjs ../dist                  # hành vi: cần số, cuộn, showroom, bàn phím, điện thoại, giảm chuyển động
+node regress.mjs ../dist              # các lỗi đã sửa sau khi rà soát mã
 node perf.mjs ../dist 1920x1080 12    # nhịp khung hình khi cuộn hết trang
 node bench.mjs ../dist 1920x1080      # thời gian GPU từng cảnh
 ```

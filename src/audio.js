@@ -10,7 +10,7 @@ function build() {
 }
 export const sound = {
   get on() { return on; }, get level() { return on ? speed : 0; },
-  toggle() { if (!ctx) build(); on = !on; ctx.resume(); master.gain.setTargetAtTime(on ? 0.5 : 0, ctx.currentTime, 0.08); return on; },
+  toggle() { if (!ctx) build(); on = !on; ctx.resume(); if (!on) { speed = target = 0; engine.gain.gain.setTargetAtTime(0, ctx.currentTime, 0.05); } master.gain.setTargetAtTime(on ? 0.5 : 0, ctx.currentTime, 0.08); return on; },
   drive(v) { target = Math.min(1, v); quick = false; },
   rest() { target = 0; quick = true; }, // the drive is over: let go of the throttle fast, without a click
   tick(dt) {

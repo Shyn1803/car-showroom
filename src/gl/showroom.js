@@ -102,7 +102,9 @@ void main(){float d=length(vW.xz-vec2(0.,370.)),k=fwidth(d);float sh=1.-smoothst
     group, floor, cars, live: false, open: null, mix: 0, hover: null,
     yaw: 0, pitch: 0, tyaw: 0, tpitch: 0, drag: 0, orbit: { az: 0, el: 17, taz: 0, tel: 17, vaz: 0 }, from: null,
     pointer(x, y, onCanvas) { S.px = x; S.py = y; if (onCanvas) S.moved = true; },
+    release() { S.dragging = false; if (S.reduced || performance.now() - S.movedAt > 90) S.orbit.vaz = 0; core.dirty = true; }, // only a flick keeps turning
     dragBy(dx, dy) {
+      S.movedAt = performance.now();
       if (S.open) { S.orbit.taz -= dx * 0.28; S.orbit.tel = clamp(S.orbit.tel + dy * 0.18, 5, 42); S.orbit.vaz = -dx * 0.28; } else { const m = core.portrait ? 50 : 36; S.drag = clamp(S.drag + dx * (core.portrait ? 0.16 : 0.055), -m, m); }
       core.dirty = true;
     },

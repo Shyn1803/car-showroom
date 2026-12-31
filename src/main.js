@@ -108,7 +108,7 @@ async function calibrate() {
   const T = Math.min(17, Math.max(6.5, ticks.sort((a, b) => a - b)[ticks.length >> 1])); let worst = 0;
   for (const v of [0.27, 0.8, 0.955, 1]) { p = target = v; wasSlider = null; step(0.016); worst = Math.max(worst, gpuMs(6)); }
   const fit = (b) => Math.sqrt(Math.max(0.05, (b / worst - 0.2) / 0.8)); // about a fifth of the cost does not depend on pixels
-  let k = fit(T * 0.84); if (k < 0.8 && T < 12.5) k = fit(T * 2 * 0.8); // a fast display that cannot be fed every refresh runs at every second one
+  let k = fit(T * 0.84); if (k < 0.72 && T < 12.5) k = fit(T * 2 * 0.8); // a fast display that cannot be fed every refresh runs at every second one
   k = Math.min(1, Math.max(0.6, k)); core.cal = { T: +T.toFixed(1), worst: +worst.toFixed(1), k: +k.toFixed(2) };
   if (k < 0.97) core.setBase(k * core.maxScale);
 }
@@ -158,7 +158,7 @@ function bind() {
   });
   // On the window, not the canvas: the view must keep following the mouse while it is over a car label.
   addEventListener('pointermove', (e) => { if (act === 'hall' && e.pointerType === 'mouse') { hall.pointer(e.clientX / core.width, e.clientY / core.height, e.target === cv); wake(); } }, { passive: true });
-  const end = (e) => { if (!drag) return; const click = e.type === 'pointerup' && drag.moved < 8; drag = null; hall.dragging = false; if (click && act === 'hall') { const id = hall.pickAt(e.clientX / core.width, e.clientY / core.height); if (id) open(id); } };
+  const end = (e) => { if (!drag) return; const click = e.type === 'pointerup' && drag.moved < 8; drag = null; hall.release(); if (click && act === 'hall') { const id = hall.pickAt(e.clientX / core.width, e.clientY / core.height); if (id) open(id); } };
   cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
   addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]')) return;
@@ -167,7 +167,7 @@ function bind() {
   cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); halt(); }); cv.addEventListener('webglcontextrestored', () => location.reload());
 }
 window.__app = {
-  goto: jump, slide: (i, now) => { if (now) { slider.show(i); ui.shift(i, true); ui.slide(i, false); ui.tone(slider.tone()); } else change(i); }, open, state: () => ({ act, p, target, slide: slider?.index, busy: slider?.busy, open: hall?.open?.id ?? null, sy: cam.sy, glide: hall?.k, sounding: sound.level, running, revving: (drive?.revT ?? 9) < 1.6 }),
+  goto: jump, slide: (i, now) => { if (now) { slider.show(i); ui.shift(i, true); ui.slide(i, false); ui.tone(slider.tone()); } else change(i); }, open, state: () => ({ act, p, target, slide: slider?.index, busy: slider?.busy, open: hall?.open?.id ?? null, sy: cam.sy, glide: hall?.k, spin: hall?.orbit.vaz, sounding: sound.level, running, revving: (drive?.revT ?? 9) < 1.6 }),
   stats: () => ({ calls: core.renderer.info.render.calls, triangles: core.renderer.info.render.triangles, dpr: +core.scale.toFixed(2), cal: core.cal, fps: Math.round(core.fps), frames: core.frames, ticks, programs: core.renderer.info.programs.length, textures: core.renderer.info.memory.textures }), setDpr: (n) => core.setScale(n), draw: () => { core.dirty = true; },
   // GPU cost of the current view in ms: draw it n times, then force the queue to finish. `skip` leaves out the mirror pass or named groups.
   bench: (n = 24, skip = '') => {
