@@ -5,7 +5,7 @@ import { Car } from './cars.js';
 import { CARS } from '../data.js';
 import { at, lightMat, mergeBoxes, shaderMat } from './drive.js';
 
-const R = Math.PI / 180, Z0 = 351.2, Z1 = 392, X = 30, H = 7.1;
+const R = Math.PI / 180, F0 = 349.7, Z0 = 351.2, Z1 = 392, X = 30, H = 7.1;
 // Looking into the hall means looking along +Z, so screen right is -X. yaw 180 = nose towards the door.
 const SPOTS = {
   'ferrari-sf90': { p: [0, 0.27, 370], yaw: 146, cam: 184, below: true },
@@ -21,10 +21,10 @@ export function createShowroom(core) {
   const group = new THREE.Group(); core.scene.add(group); group.visible = false;
   const uRing = { value: new THREE.Vector4(0, 0, 0, 3) };
   const floor = new MirrorFloor({
-    width: X * 2, depth: Z1 - Z0, r0: 0.17, strength: 0.85, blur: 0.0048, lod: 1.5, uniforms: { uRing },
+    width: X * 2, depth: Z1 - F0, r0: 0.17, strength: 0.85, blur: 0.0048, lod: 1.5, uniforms: { uRing },
     glsl: /* glsl */`uniform vec4 uRing;
 vec4 floorBase(vec3 w){
-  vec3 c=vec3(.235,.238,.245)*(.92+.16*fbm(w.xz*.6));
+  vec3 c=vec3(.235,.238,.245)*(.92+.16*tfbm(w.xz*.6));
   vec2 f=abs(fract(w.xz/vec2(5.,5.)+.5)-.5);float a=max(fwidth(w.x),fwidth(w.z))*.2;float j=1.-smoothstep(.0025,.0025+a+.001,min(f.x,f.y));c*=1.-.3*j;
   float e=smoothstep(30.,12.,length(vec2(w.x*.9,(w.z-372.)*1.15)));c*=.32+.68*e;
   c+=vec3(1.,.42,.14)*exp(-(392.-w.z)*.5)*.16;
@@ -32,23 +32,23 @@ vec4 floorBase(vec3 w){
   c+=uRing.z*vec3(1.,.2,.09)*((1.-smoothstep(.03,.03+k*1.4,abs(d-uRing.w)))*2.4+exp(-abs(d-uRing.w)*2.1)*.42+(1.-smoothstep(uRing.w-.3,uRing.w,d))*.07);
   return vec4(c,1.);
 }` });
-  floor.position.set(0, 0.015, (Z0 + Z1) / 2); group.add(floor);
+  floor.position.set(0, 0.015, (F0 + Z1) / 2); floor.renderOrder = 4; group.add(floor);
 
   // back wall: walnut slats under an ember-coloured light line
   const back = both(new THREE.Mesh(new THREE.PlaneGeometry(X * 2, H), shaderMat(/* glsl */`
 void main(){float s=vW.x/.2,w=fwidth(s),f=abs(fract(s)-.5)*2.;float sl=mix(smoothstep(.12,.45,f)*(.7+.3*f),.62,smoothstep(.35,1.1,w));
-  float id=floor(s);vec3 c=vec3(.30,.115,.045)*(.72+.5*mix(hash1(id),.5,smoothstep(.35,1.1,w)))*(.8+.4*fbm(vec2(id*3.1,vW.y*1.6)));
+  float id=floor(s);vec3 c=vec3(.30,.115,.045)*(.72+.5*mix(hash1(id),.5,smoothstep(.35,1.1,w)))*(.8+.4*tfbm(vec2(id*3.1,vW.y*1.6)));
   c*=sl;float y=6.0-vW.y;c*=.10+1.35*exp(-max(y,0.)*.42);
   c+=vec3(1.,.33,.08)*((1.-smoothstep(.03,.07,abs(y)))*3.2+exp(-abs(y)*2.6)*.34);
   c*=step(vW.y,6.08)*.96+.04;gl_FragColor=vec4(c,1.);//OUT
-}`))); back.rotation.y = Math.PI; back.position.set(0, H / 2, Z1); group.add(back);
+}`))); back.rotation.y = Math.PI; back.position.set(0, H / 2, Z1); back.renderOrder = 5; group.add(back);
   // lit alcove, a low dune shape
   const sh = new THREE.Shape(); sh.moveTo(-17.5, 0.9); sh.bezierCurveTo(-13, 1.6, -11, 5.1, -6.4, 5.15); sh.bezierCurveTo(-3.6, 5.15, -2.6, 4.55, 0, 4.55); sh.bezierCurveTo(2.6, 4.55, 3.6, 5.15, 6.4, 5.15); sh.bezierCurveTo(11, 5.1, 13, 1.6, 17.5, 0.9); sh.lineTo(-17.5, 0.9);
   const alc = both(new THREE.Mesh(new THREE.ShapeGeometry(sh, 24), shaderMat(/* glsl */`
-void main(){vec2 q=vec2(abs(vW.x),vW.y);float side=exp(-pow((q.x-10.)/4.2,2.))*1.05+exp(-pow((q.y-4.9)/.9,2.))*.55;
-  vec3 c=vec3(.95,.76,.48)*(.09+.8*side);c*=.94+.12*sin(vW.x*14.)*step(fwidth(vW.x),.12);c*=.9+.2*fbm(vW.xy*1.2);
+void main(){vec2 q=vec2(abs(vW.x),vW.y);float side=exp(-pow((q.x-13.2)/3.1,2.))*1.15+exp(-pow((q.y-4.9)/.9,2.))*.55;
+  vec3 c=vec3(.95,.76,.48)*(.035+.72*side*smoothstep(6.,12.,q.x)+.14*side);c*=.94+.12*sin(vW.x*14.)*step(fwidth(vW.x),.12);c*=.9+.2*tfbm(vW.xy*1.2);
   gl_FragColor=vec4(c,1.);//OUT
-}`, {}, { side: THREE.DoubleSide }))); alc.position.z = Z1 - 0.25; group.add(alc);
+}`, {}, { side: THREE.DoubleSide }))); alc.position.z = Z1 - 0.25; alc.renderOrder = 4; group.add(alc);
   const curve = (pts, r, hex, k) => { const m = both(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((v) => new THREE.Vector3(...v))), 90, r, 5), lightMat(hex, k))); group.add(m); };
   curve([[-24, 1.0, 390], [-14, 2.1, 389.4], [-5, 2.5, 388.6], [5, 2.5, 388.6], [14, 2.1, 389.4], [24, 1.0, 390]], 0.025, 0xff4a16, 2.2);
   curve([[-24, 1.5, 390.6], [-14, 3.0, 390.4], [-5, 5.5, 390.8], [5, 5.5, 390.8], [14, 3.0, 390.4], [24, 1.5, 390.6]], 0.02, 0xff6a30, 1.4);
@@ -56,20 +56,20 @@ void main(){vec2 q=vec2(abs(vW.x),vW.y);float side=exp(-pow((q.x-10.)/4.2,2.))*1
   const plinth = both(new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.16, 3), new THREE.MeshBasicMaterial({ color: 0x060607 }))); plinth.position.set(0, 3.9, 389.35); plinth.rotation.x = -38 * R; group.add(plinth);
 
   // ceiling: black, with the mark drawn in light
-  const ceil = both(new THREE.Mesh(new THREE.PlaneGeometry(X * 2, Z1 - Z0), new THREE.MeshBasicMaterial({ color: 0x050506 }))); ceil.rotation.x = Math.PI / 2; ceil.position.set(0, H, (Z0 + Z1) / 2); group.add(ceil);
+  const ceil = both(new THREE.Mesh(new THREE.PlaneGeometry(X * 2, Z1 - Z0), new THREE.MeshBasicMaterial({ color: 0x050506 }))); ceil.rotation.x = Math.PI / 2; ceil.position.set(0, H, (Z0 + Z1) / 2); ceil.renderOrder = 5; group.add(ceil);
   const bars = []; for (let i = 0; i < 5; i++) for (const s of [-1, 1]) { const ax = s * (27 - i * 1.7), az = 354 + i * 0.2, bx = s * 0.5, bz = 389 - i * 2.1, L = Math.hypot(bx - ax, bz - az); bars.push([0.1, 0.06, L, at((ax + bx) / 2, H - 0.06, (az + bz) / 2, 0, Math.atan2(bx - ax, bz - az), 0)]); }
   group.add(both(new THREE.Mesh(mergeBoxes(bars), lightMat(0xf6f8ff, 2.8))));
 
   // sides: one wall of glass over the sea, one of raw concrete with the wheels
   const glassWall = (x, z0, z1) => { const m = both(new THREE.Mesh(new THREE.PlaneGeometry(z1 - z0, H), shaderMat(/* glsl */`
-void main(){float y=vW.y;vec3 c=mix(vec3(.10,.26,.62),vec3(.02,.09,.32),smoothstep(2.6,7.,y));c=mix(vec3(.012,.05,.15)*(.8+.6*fbm(vec2(vW.z*.5,y*7.))),c,smoothstep(2.35,2.42,y));
+void main(){float y=vW.y;vec3 c=mix(vec3(.10,.26,.62),vec3(.02,.09,.32),smoothstep(2.6,7.,y));c=mix(vec3(.012,.05,.15)*(.8+.6*tfbm(vec2(vW.z*.5,y*7.))),c,smoothstep(2.35,2.42,y));
   c+=vec3(.9,.45,.25)*exp(-abs(y-2.6)*2.2)*.22;float m=abs(fract(vW.z/4.)-.5)*4.;c*=smoothstep(.05,.05+fwidth(vW.z)+.01,m);gl_FragColor=vec4(c,1.);//OUT
-}`, {}, { side: THREE.DoubleSide }))); m.rotation.y = Math.PI / 2; m.position.set(x, H / 2, (z0 + z1) / 2); group.add(m); };
+}`, {}, { side: THREE.DoubleSide }))); m.rotation.y = Math.PI / 2; m.position.set(x, H / 2, (z0 + z1) / 2); m.renderOrder = 5; group.add(m); };
   const rawWall = (x, z0, z1) => { const m = both(new THREE.Mesh(new THREE.PlaneGeometry(z1 - z0, H), shaderMat(/* glsl */`
-void main(){vec3 c=vec3(.30,.275,.25)*(.8+.35*fbm(vW.zy*.7))*(.95+.1*vnoise(vW.zy*18.));c*=.3+.75*exp(-pow((vW.y-3.2)/2.6,2.));vec2 f=abs(fract(vW.zy/vec2(4.4,3.55))-.5);c*=1.-.35*smoothstep(.495,.499,max(f.x,f.y));
+void main(){vec3 c=vec3(.30,.275,.25)*(.8+.35*tfbm(vW.zy*.7))*(.95+.1*tnoise(vW.zy*18.));c*=.3+.75*exp(-pow((vW.y-3.2)/2.6,2.));vec2 f=abs(fract(vW.zy/vec2(4.4,3.55))-.5);c*=1.-.35*smoothstep(.495,.499,max(f.x,f.y));
   for(int i=0;i<6;i++){float d=length(vW.zy-vec2(367.5+float(i)*4.2,2.9));c+=vec3(1.,.93,.82)*((1.-smoothstep(.02,.05,abs(d-1.02)))*1.3+exp(-max(d-1.,0.)*2.4)*step(1.,d)*.35);c*=mix(.16,1.,smoothstep(.98,1.,d));}
   gl_FragColor=vec4(c,1.);//OUT
-}`, {}, { side: THREE.DoubleSide }))); m.rotation.y = Math.PI / 2; m.position.set(x, H / 2, (z0 + z1) / 2); group.add(m); };
+}`, {}, { side: THREE.DoubleSide }))); m.rotation.y = Math.PI / 2; m.position.set(x, H / 2, (z0 + z1) / 2); m.renderOrder = 5; group.add(m); };
   glassWall(X, Z0, 364.6); rawWall(X, 364.6, Z1); glassWall(-X, Z0, Z1);
   const cols = []; for (const s of [-1, 1]) for (const z of [364.6, 380]) cols.push([0.5, H, 0.5, at(s * (X - 1.6), H / 2, z)]); group.add(both(new THREE.Mesh(mergeBoxes(cols), new THREE.MeshBasicMaterial({ color: 0x040405 }))));
 
@@ -101,9 +101,9 @@ void main(){float d=length(vW.xz-vec2(0.,370.)),k=fwidth(d);float sh=1.-smoothst
   const S = {
     group, floor, cars, live: false, open: null, mix: 0, hover: null,
     yaw: 0, pitch: 0, tyaw: 0, tpitch: 0, drag: 0, orbit: { az: 0, el: 17, taz: 0, tel: 17, vaz: 0 }, from: null,
-    pointer(x, y) { S.px = x; S.py = y; S.moved = true; },
+    pointer(x, y, onCanvas) { S.px = x; S.py = y; if (onCanvas) S.moved = true; },
     dragBy(dx, dy) {
-      if (S.open) { S.orbit.taz -= dx * 0.28; S.orbit.tel = clamp(S.orbit.tel + dy * 0.18, 5, 42); S.orbit.vaz = -dx * 0.28; } else S.drag = clamp(S.drag + dx * 0.055, -44, 44);
+      if (S.open) { S.orbit.taz -= dx * 0.28; S.orbit.tel = clamp(S.orbit.tel + dy * 0.18, 5, 42); S.orbit.vaz = -dx * 0.28; } else { const m = core.portrait ? 50 : 36; S.drag = clamp(S.drag + dx * (core.portrait ? 0.16 : 0.055), -m, m); }
       core.dirty = true;
     },
     pickAt(x, y) {
@@ -134,7 +134,7 @@ void main(){float d=length(vW.xz-vec2(0.,370.)),k=fwidth(d);float sh=1.-smoothst
     update(dt, active) {
       S.live = active; let live = false;
       // look around
-      if (active && !S.open) { S.tyaw = -(((S.px ?? 0.5) - 0.5) * 2) * 22 + S.drag; S.tpitch = -(((S.py ?? 0.5) - 0.5) * 2) * 4; } else if (!active) { S.tyaw = S.tpitch = 0; S.drag = 0; }
+      if (active && !S.open) { S.tyaw = -(((S.px ?? 0.5) - 0.5) * 2) * 22 * (1 - Math.abs(S.drag) / 90) + S.drag; S.tpitch = -(((S.py ?? 0.5) - 0.5) * 2) * 4; } else if (!active) { S.tyaw = S.tpitch = 0; S.drag = 0; }
       const y0 = S.yaw, p0 = S.pitch; S.yaw = damp(S.yaw, S.tyaw, 4.5, dt); S.pitch = damp(S.pitch, S.tpitch, 4.5, dt);
       if (Math.abs(S.yaw - y0) + Math.abs(S.pitch - p0) > 2e-3) live = true;
       // glide between the hall and a car; switching car to car blends the target too

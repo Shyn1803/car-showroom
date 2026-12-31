@@ -4,7 +4,7 @@ import '@fontsource/be-vietnam-pro/500.css';
 import '@fontsource/be-vietnam-pro/600.css';
 import './styles.css';
 import * as THREE from 'three';
-import { buildEnvironments, clamp, createCore, smooth } from './gl/core.js';
+import { bakeNoise, buildEnvironments, clamp, createCore, smooth } from './gl/core.js';
 import { loadAssets } from './gl/cars.js';
 import { createSlider } from './gl/slider.js';
 import { createDrive, drawRoof } from './gl/drive.js';
@@ -62,7 +62,7 @@ function step(dt) {
   } else {
     if (drive.update(p, dt)) live = true;
     const inside = p > 0.925; hall.group.visible = inside; drive.pose(p, cam); if (hall.update(dt, inHall)) live = true;
-    if (inside) { hall.pose(cam); hall.near(cam.position.z > 350.5); }
+    if (inside) { hall.pose(cam); hall.near(p > 0.965 && cam.position.z > 350.5); }
     const night = p > 0.79; core.scene.environment = p > 0.955 ? env.hall : night ? env.dusk : env.tunnel;
     core.scene.environmentIntensity = p > 0.955 ? 0.25 + 0.8 * smooth(0.955, 0.975, p) : night ? 0.3 + 0.7 * smooth(0.79, 0.82, p) - 0.75 * smooth(0.94, 0.955, p) : 1.25 - 0.9 * smooth(0.77, 0.79, p);
     ui.gauge(p); sound.drive(Math.abs(p - p0) / Math.max(dt, 1e-3) * 9);
@@ -76,8 +76,7 @@ function draw() {
   else {
     // one mirror pass per frame: the road outside, the polished floor inside
     const inside = cam.position.z > 349.5; hall.floor.u.uOn.value = inside ? 1 : 0;
-    if (inside) hall.floor.render(core); else if (cam.position.y < 60) drive.floor.render(core);
-    drive.floor.u.uOn.value = cam.position.y < 60 ? 1 - smooth(30, 60, cam.position.y) : 0;
+    if (inside) hall.floor.render(core); else { drive.floor.u.uOn.value = 1 - cam.top; drive.floor.render(core); }
   }
   core.renderer.render(core.scene, core.camera);
   if (act === 'hall') ui.project(core, hall.hover);
@@ -90,15 +89,32 @@ function frame(now) {
 }
 const jump = (v) => { scrollTo(0, v * range()); target = p = clamp(v); core.dirty = true; };
 
+// True GPU cost of the current view: draw it n times, then read a pixel back so the queue has to finish.
+const px = new Uint8Array(4);
+function gpuMs(n, one = draw) {
+  const gl = core.renderer.getContext(), fin = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+  one(); fin(); const t = performance.now(); for (let i = 0; i < n; i++) one(); fin(); return (performance.now() - t) / n;
+}
+// Pick the resolution before the curtain opens: resizing the canvas mid-scroll is itself a visible hitch.
+async function calibrate() {
+  const ticks = []; let last = 0; for (let i = 0; i < 14; i++) { const t = await new Promise(requestAnimationFrame); if (last) ticks.push(t - last); last = t; }
+  const T = Math.min(17, Math.max(6.5, ticks.sort((a, b) => a - b)[ticks.length >> 1])); let worst = 0;
+  for (const v of [0.27, 0.8, 0.955, 1]) { p = target = v; wasSlider = null; step(0.016); worst = Math.max(worst, gpuMs(6)); }
+  const fit = (b) => Math.sqrt(Math.max(0.05, (b / worst - 0.2) / 0.8)); // about a fifth of the cost does not depend on pixels
+  let k = fit(T * 0.84); if (k < 0.8 && T < 12.5) k = fit(T * 2 * 0.8); // a fast display that cannot be fed every refresh runs at every second one
+  k = Math.min(1, Math.max(0.6, k)); core.cal = { T: +T.toFixed(1), worst: +worst.toFixed(1), k: +k.toFixed(2) };
+  if (k < 0.97) core.setBase(k * core.maxScale);
+}
+
 async function boot() {
   const canvas = document.getElementById('gl');
   try { core = createCore(canvas); } catch { ui.fail(t('nogl')); return; }
   core.resize(); ui.load(0.02);
   const fonts = Promise.all([document.fonts.load('800 40px "Archivo Variable"', 'ĐỈNH'), document.fonts.load('400 15px "Be Vietnam Pro"', 'Đỉnh')]).catch(() => {});
   try { await loadAssets((f) => ui.load(0.02 + f * 0.78)); } catch (e) { console.error(e); ui.fail(String(e.message || e)); return; }
-  await fonts; env = buildEnvironments(core.renderer);
+  await fonts; bakeNoise(); env = buildEnvironments(core.renderer);
   slider = createSlider(core, env); drive = createDrive(core); hall = createShowroom(core); slider.reduced = reduced; drive.calm = reduced;
-  const floors = [slider.floor, drive.floor, hall.floor]; core.onscale = () => { floors.forEach((f) => f.setSize(core)); }; core.onscale(); slider.layout(); ui.labels(hall.cars);
+  const floors = [slider.floor, drive.floor, hall.floor]; core.onscale = () => { floors.forEach((f) => f.setSize(core)); }; core.onscale(); slider.layout(); ui.labels(hall.cars); ui.measure();
   // Warm-up behind the loader: compile every shader variant and upload every texture now, so nothing hitches later.
   slider.show(4); ui.load(0.84); const L = document.getElementById('loader'); void L;
   core.scene.environment = env.studio; [slider.group, hall.group].forEach((g) => { g.visible = true; }); drive.setVisible(true); drive.update(0.95, 0); slider.slots.forEach((s) => { s.car.group.visible = s.word.visible = true; });
@@ -107,6 +123,7 @@ async function boot() {
   slider.slots.forEach((s) => { s.car.group.traverse((o) => { o.frustumCulled = false; }); }); core.camera.position.set(0, 2, 12); core.camera.lookAt(0, 1, 0); core.camera.updateProjectionMatrix(); slider.floor.render(core); core.renderer.render(core.scene, core.camera);
   slider.slots.forEach((s) => { s.car.group.traverse((o) => { if (o.isMesh) o.frustumCulled = true; }); });
   let i = 0; for (const v of [0.1, 0.3, 0.64, 0.75, 0.84, 0.92, 0.97, 1]) { p = target = v; wasSlider = null; step(0.016); draw(); ui.load(0.9 + 0.1 * (++i / 8)); await new Promise(requestAnimationFrame); }
+  if (query.has('dpr')) core.setScale(+query.get('dpr')); else await calibrate();
   drive.revT = 9; p = target = 0; wasSlider = null; slider.show(4); ui.shift(4, true); ui.slide(4, false); ui.tone(slider.tone()); step(0.016); draw();
 
   bind(); running = true; prev = performance.now(); requestAnimationFrame(frame);
@@ -118,17 +135,18 @@ async function boot() {
 
 function bind() {
   addEventListener('scroll', () => { target = scrollY / range(); }, { passive: true });
-  let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { core.resize(); slider.layout(); if (act === 'slider') slider.show(slider.index); target = scrollY / range(); }, 60); });
+  let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { core.resize(); ui.measure(); slider.layout(); if (act === 'slider') slider.show(slider.index); target = scrollY / range(); }, 60); });
   document.addEventListener('visibilitychange', () => { sound.mute(document.hidden); if (document.hidden) running = false; else if (!running) { running = true; prev = performance.now(); core.dirty = true; requestAnimationFrame(frame); } });
   const cv = core.renderer.domElement;
   cv.addEventListener('pointerdown', (e) => { if (e.button) return; drag = { x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, moved: 0 }; cv.setPointerCapture(e.pointerId); hall.dragging = act === 'hall' || act === 'car'; });
   cv.addEventListener('pointermove', (e) => {
-    if (act === 'hall' && e.pointerType === 'mouse') hall.pointer(e.clientX / core.width, e.clientY / core.height);
     if (!drag) { if (act === 'hall') cv.style.cursor = hall.hover ? 'pointer' : 'grab'; else cv.style.cursor = act === 'car' ? 'grab' : ''; return; }
     const dx = e.clientX - drag.lx, dy = e.clientY - drag.ly; drag.lx = e.clientX; drag.ly = e.clientY; drag.moved += Math.abs(dx) + Math.abs(dy);
     if (act === 'hall' || act === 'car') { cv.style.cursor = 'grabbing'; hall.dragBy(dx, dy); }
     if (act === 'slider' && Math.abs(e.clientX - drag.x) > 60 && !drag.used) { drag.used = true; change((slider.index + (e.clientX < drag.x ? 1 : -1) + 6) % 6); }
   });
+  // On the window, not the canvas: the view must keep following the mouse while it is over a car label.
+  addEventListener('pointermove', (e) => { if (act === 'hall' && e.pointerType === 'mouse') { hall.pointer(e.clientX / core.width, e.clientY / core.height, e.target === cv); core.dirty = true; } }, { passive: true });
   const end = (e) => { if (!drag) return; const click = e.type === 'pointerup' && drag.moved < 8; drag = null; hall.dragging = false; if (click && act === 'hall') { const id = hall.pickAt(e.clientX / core.width, e.clientY / core.height); if (id) open(id); } };
   cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
   addEventListener('keydown', (e) => {
@@ -138,7 +156,15 @@ function bind() {
   cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); running = false; }); cv.addEventListener('webglcontextrestored', () => location.reload());
 }
 window.__app = {
-  goto: jump, slide: (i, now) => { if (now) { slider.show(i); ui.shift(i, true); ui.slide(i, false); ui.tone(slider.tone()); } else change(i); }, open, state: () => ({ act, p, target, slide: slider?.index, busy: slider?.busy, open: hall?.open?.id ?? null, running }),
-  stats: () => ({ calls: core.renderer.info.render.calls, triangles: core.renderer.info.render.triangles, dpr: core.scale, fps: Math.round(core.fps), frames: core.frames, programs: core.renderer.info.programs.length, textures: core.renderer.info.memory.textures }), setDpr: (n) => core.setScale(n), draw: () => { core.dirty = true; },
+  goto: jump, slide: (i, now) => { if (now) { slider.show(i); ui.shift(i, true); ui.slide(i, false); ui.tone(slider.tone()); } else change(i); }, open, state: () => ({ act, p, target, slide: slider?.index, busy: slider?.busy, open: hall?.open?.id ?? null, running, revving: (drive?.revT ?? 9) < 1.6 }),
+  stats: () => ({ calls: core.renderer.info.render.calls, triangles: core.renderer.info.render.triangles, dpr: +core.scale.toFixed(2), cal: core.cal, fps: Math.round(core.fps), frames: core.frames, programs: core.renderer.info.programs.length, textures: core.renderer.info.memory.textures }), setDpr: (n) => core.setScale(n), draw: () => { core.dirty = true; },
+  // GPU cost of the current view in ms: draw it n times, then force the queue to finish. `skip` leaves out the mirror pass or named groups.
+  bench: (n = 24, skip = '') => {
+    const hide = skip.split(',').filter(Boolean), was = running; running = false;
+    const map = { floor: act === 'slider' ? slider.floor : cam.position.z > 349.5 ? hall.floor : drive.floor, outside: drive.outside, building: drive.building, tube: drive.tube, hero: drive.hero.group, hall: hall.group };
+    const off = hide.map((k) => map[k]).filter((o) => o?.visible), mirror = !hide.includes('mirror') && !hide.includes('floor'); off.forEach((o) => { o.visible = false; });
+    const ms = gpuMs(n, mirror ? draw : () => core.renderer.render(core.scene, core.camera)); off.forEach((o) => { o.visible = true; });
+    if (was) { running = true; prev = performance.now(); requestAnimationFrame(frame); } return +ms.toFixed(2);
+  },
 };
 boot();

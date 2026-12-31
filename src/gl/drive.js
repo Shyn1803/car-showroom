@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { MirrorFloor } from './floor.js';
-import { NOISE, both, clamp, smooth } from './core.js';
+import { NOISE, both, clamp, smooth, noise } from './core.js';
 import * as assets from './cars.js';
 import { Car, tunnel, flareTexture } from './cars.js';
 import { CARS } from '../data.js';
@@ -53,7 +53,7 @@ export function sample(p) {
 const T0 = -84, T1 = 176, BZ = 350, BD = 52; // tunnel ends, building front and depth
 const VW = 'varying vec3 vW;void main(){vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}';
 const OUT = '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n';
-export const shaderMat = (fragmentShader, uniforms = {}, extra = {}) => new THREE.ShaderMaterial({ uniforms, vertexShader: VW, fragmentShader: `varying vec3 vW;${NOISE}${fragmentShader}`.replace('//OUT', OUT), ...extra });
+export const shaderMat = (fragmentShader, uniforms = {}, extra = {}) => new THREE.ShaderMaterial({ uniforms: { tNoise: noise, ...uniforms }, vertexShader: VW, fragmentShader: `varying vec3 vW;${NOISE}${fragmentShader}`.replace('//OUT', OUT), ...extra });
 export const lightMat = (hex, k) => new THREE.MeshBasicMaterial({ color: new THREE.Color(hex).multiplyScalar(k) });
 
 export function mergeBoxes(list) {
@@ -96,7 +96,7 @@ void main(){
   c*=exp(-dist*.0045);
   gl_FragColor=vec4(c,1.);//OUT
 }`, { uW: wide, uB: bright }, { side: THREE.DoubleSide })));
-  tube.frustumCulled = false; scene.add(tube);
+  tube.frustumCulled = false; tube.renderOrder = 4; scene.add(tube);
   const cap = both(new THREE.Mesh(new THREE.PlaneGeometry(13, 7), new THREE.MeshBasicMaterial({ color: 0x1b1d20 }))); cap.position.set(0, 3.2, T0 + 0.05); scene.add(cap);
 
   // ---------------------------------------------------------------- sky, sea
@@ -105,13 +105,13 @@ void main(){
 void main(){vec3 d=normalize(vW-vec3(0.,0.,300.));float y=d.y;
   vec3 c=mix(vec3(.62,.25,.15),vec3(.17,.13,.30),smoothstep(-.01,.12,y));c=mix(c,vec3(.014,.06,.22),smoothstep(.07,.36,y));
   c+=vec3(1.,.5,.22)*exp(-pow(length(d-normalize(vec3(.42,.02,1.)))*2.6,2.))*.3;
-  float cl=fbm(vec2(d.x*5.+2.,y*26.));c=mix(c,vec3(.45,.22,.24),smoothstep(.55,.85,cl)*(1.-smoothstep(.04,.24,y))*.5);
+  float cl=tfbm(vec2(d.x*5.+2.,y*26.));c=mix(c,vec3(.45,.22,.24),smoothstep(.55,.85,cl)*(1.-smoothstep(.04,.24,y))*.5);
   gl_FragColor=vec4(c,1.);//OUT
 }`, {}, { side: THREE.BackSide, depthWrite: false })));
-  sky.position.z = 300; sky.frustumCulled = false; sky.renderOrder = -5; outside.add(sky);
+  sky.position.z = 300; sky.frustumCulled = false; sky.renderOrder = 6; outside.add(sky);
   const sea = new THREE.Mesh(new THREE.PlaneGeometry(1500, 1300).rotateX(-Math.PI / 2), shaderMat(/* glsl */`uniform float uT;
 void main(){vec2 q=vW.xz;float dist=length(cameraPosition-vW);
-  float a=fbm(q*.16+vec2(uT*.10,uT*.06)),b=fbm(q*.42-vec2(uT*.13,-uT*.05));float n=a*.6+b*.4;
+  float a=tfbm(q*.16+vec2(uT*.10,uT*.06)),b=tfbm(q*.42-vec2(uT*.13,-uT*.05));float n=a*.6+b*.4;
   vec3 V=normalize(cameraPosition-vW);float fr=pow(1.-max(V.y,0.),3.);
   vec3 c=mix(vec3(.004,.018,.055),vec3(.02,.085,.2),smoothstep(.35,.7,n));
   c+=vec3(.5,.36,.4)*fr*.55*smoothstep(.2,.8,n);
@@ -119,7 +119,7 @@ void main(){vec2 q=vW.xz;float dist=length(cameraPosition-vW);
   float e=max(abs(vW.x)-42.,0.);c+=vec3(.05,.85,1.)*exp(-e*.42)*.55*step(170.,vW.z)*(.55+.9*n);
   gl_FragColor=vec4(mix(c,vec3(.36,.25,.36),smoothstep(180.,800.,dist)*.8),1.);//OUT
 }`, { uT: time }));
-  sea.position.set(0, -1.2, 330); outside.add(sea);
+  sea.position.set(0, -1.2, 330); sea.renderOrder = 5; outside.add(sea);
 
   // ---------------------------------------------------------------- road deck, tunnel floor: one mirror
   const uCar = { value: new THREE.Vector4(0, 0, 0, 0) }, uDoor = { value: 1 };
@@ -128,9 +128,9 @@ void main(){vec2 q=vW.xz;float dist=length(cameraPosition-vW);
     glsl: /* glsl */`uniform vec4 uCar;uniform float uW,uDoor;
 float ln(float d,float w){float f=fwidth(d);return 1.-smoothstep(w,w+f*1.3+.004,abs(d));}
 vec4 floorBase(vec3 w){
-  vec3 c;float g=1.;float dist=length(cameraPosition-w);
+  float nA=tnoise(w.xz*3.),nB=tfbm(w.xz*.25);vec3 c;float g=1.;float dist=length(cameraPosition-w);
   if(w.z<176.){
-    c=vec3(.013,.014,.016)*(.8+.5*vnoise(w.xz*3.));
+    c=vec3(.013,.014,.016)*(.8+.5*nA);
     c+=vec3(1.,.23,.03)*exp(-(6.2-abs(w.x))*1.9)*.4;
     float o=smoothstep(60.,110.,w.z);
     c+=vec3(.9,.94,1.)*ln(abs(w.x)-3.1,.028)*.75*mix(.35,1.,o);
@@ -138,13 +138,13 @@ vec4 floorBase(vec3 w){
   }else{
     vec2 t=w.xz/3.,id=floor(t),f=abs(fract(t)-.5);float fw=max(fwidth(t.x),fwidth(t.y));
     float seam=smoothstep(.485-fw,.497,max(f.x,f.y))*(1.-smoothstep(.12,.4,fw));
-    c=vec3(.0052,.017,.062)*(.62+.8*mix(hash2(id),.5,smoothstep(.2,.7,fw)))*(1.-.6*seam)*(.85+.3*fbm(w.xz*.25));
+    c=vec3(.0052,.017,.062)*(.62+.8*mix(hash2(id),.5,smoothstep(.2,.7,fw)))*(1.-.6*seam)*(.85+.3*nB);
     g=.36;
     c+=vec3(.9,.94,1.)*ln(abs(w.x)-3.1,.05)*1.3*step(w.z,331.);
     c+=vec3(1.,.36,.08)*ln(w.x,.055)*1.5*step(w.z,331.);
     c+=vec3(.06,.9,1.)*(ln(abs(w.x)-41.2,.16)*2.6+exp(-abs(abs(w.x)-41.2)*.5)*.32);
     // light spilled by the chevron posts
-    vec2 q=vec2(abs(w.x)-8.7,(fract((w.z-180.)/16.)-.5)*16.);if(w.z<322.)c+=vec3(.62,.78,1.)*exp(-dot(q,q)*.2)*.2;
+    vec2 q=vec2(abs(w.x)-8.7,(fract((w.z-180.)/16.)-.5)*16.);if(w.z<324.)c+=vec3(.62,.78,1.)*exp(-dot(q,q)*.2)*.2;
     // parking bays
     if(w.z>330.5&&w.z<337.5){float bx=abs(w.x);float b=0.;for(int i=0;i<4;i++)b=max(b,ln(bx-(3.4*float(i)+1.7),.05));c+=vec3(.9)*b*step(bx,12.1);}
     // light pouring out of the building
@@ -157,12 +157,13 @@ vec4 floorBase(vec3 w){
   vec2 r=vec2(w.x/1.9,(w.z-(uCar.x-3.9))/2.3);float rd=exp(-dot(r,r))*uCar.z;c=mix(c,vec3(.62,.0,.004),min(1.,rd*1.15));g*=1.-.6*rd;
   return vec4(c,g);
 }` });
-  floor.position.set(0, 0, 176); scene.add(floor);
+  floor.position.set(0, 0, 176); floor.renderOrder = 4; scene.add(floor);
 
   // light posts: chevrons lying along the road
   const post = mergeBoxes([[0.16, 0.16, 3.1, at(0.62, 0.55, 1.35, -0.3, 0.42, 0)], [0.16, 0.16, 3.1, at(0.62, 0.12, -1.35, 0, -0.42, 0)]]);
   const posts = both(new THREE.InstancedMesh(post, lightMat(0xeaf4ff, 2.3), 20)), M = new THREE.Matrix4();
-  for (let i = 0; i < 10; i++) { const z = 188 + i * 16; posts.setMatrixAt(i, M.makeTranslation(8, 0, z)); posts.setMatrixAt(i + 10, M.makeRotationZ(0).makeScale(-1, 1, 1).setPosition(-8, 0, z)); }
+  posts.count = 18;
+  for (let i = 0; i < 9; i++) { const z = 188 + i * 16; posts.setMatrixAt(i, M.makeTranslation(8, 0, z)); posts.setMatrixAt(i + 9, M.makeRotationZ(0).makeScale(-1, 1, 1).setPosition(-8, 0, z)); }
   posts.material.side = THREE.DoubleSide; posts.frustumCulled = false; outside.add(posts);
 
   // ---------------------------------------------------------------- the dealership
@@ -173,7 +174,7 @@ vec4 floorBase(vec3 w){
   const roof = new THREE.Mesh(new THREE.PlaneGeometry(80, 52), new THREE.MeshBasicMaterial({ map: tex, transparent: true, color: new THREE.Color(1.5, 1.5, 1.5), depthWrite: false })); roof.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 1, 0))); roof.position.set(0, 8.23, 26); roof.renderOrder = 1; building.add(roof); D.roof = roof;
   if (assets.helicopter) { const h = assets.helicopter.clone(true); const b = new THREE.Box3().setFromObject(h), c = b.getCenter(new THREE.Vector3()), s = 12 / (b.max.x - b.min.x); h.traverse((o) => { if (o.isMesh) { o.material = o.material.clone(); o.material.envMapIntensity = 1.4; } }); h.position.set(-c.x * s, -b.min.y * s, -c.z * s); h.scale.setScalar(s); const g = new THREE.Group(); g.add(h); g.position.set(-26, 8.25, 37); g.rotation.y = 0.7; building.add(g); }
   // front: copper fascia, mullions, glass, and the lit portal in the shape of the mark
-  const fascia = both(new THREE.Mesh(new THREE.PlaneGeometry(72, 1.7), shaderMat('void main(){float g=.8+.35*fbm(vec2(vW.x*.7,vW.y*6.));vec3 c=vec3(.15,.055,.02)*g*(.5+.8*smoothstep(7.2,5.6,vW.y));c+=vec3(1.,.36,.08)*exp(-(vW.y-5.5)*8.)*.8;gl_FragColor=vec4(c,1.);//OUT\n}')));
+  const fascia = both(new THREE.Mesh(new THREE.PlaneGeometry(72, 1.7), shaderMat('void main(){float g=.8+.35*tfbm(vec2(vW.x*.7,vW.y*6.));vec3 c=vec3(.15,.055,.02)*g*(.5+.8*smoothstep(7.2,5.6,vW.y));c+=vec3(1.,.36,.08)*exp(-(vW.y-5.5)*8.)*.8;gl_FragColor=vec4(c,1.);//OUT\n}')));
   fascia.rotation.y = Math.PI; fascia.position.set(0, 6.35, 0.1); building.add(fascia);
   const mull = []; for (let i = -9; i <= 9; i++) if (Math.abs(i) > 1) mull.push([0.12, 5.5, 0.18, at(i * 4, 2.75, 0.15)]); mull.push([72, 0.1, 0.18, at(0, 5.5, 0.15)]); for (const s of [-1, 1]) mull.push([1.2, 8, 1.2, at(s * 36.4, 3.6, 0.4)]);
   building.add(both(new THREE.Mesh(mergeBoxes(mull), new THREE.MeshBasicMaterial({ color: 0x050506 }))));
@@ -206,13 +207,13 @@ vec4 floorBase(vec3 w){
       const drive = smooth(0.69, 0.72, p), lamps = smooth(0.232, 0.275, p);
       hero.reveal.value = p < 0.055 ? 1 : lamps;
       hero.setLights(Math.max(0.55 + 0.45 * lamps, drive), Math.max(0.35, smooth(0.5, 0.55, p)));
-      if (hero.flares) for (const f of hero.flares) { const front = p < 0.06 ? 1 : p < 0.44 ? 0.22 * lamps : 0; f.material.opacity = front; f.visible = front > 0.02; }
+      if (hero.flares) for (const f of hero.flares) { const front = p < 0.06 ? 1 : p < 0.44 ? 0.5 * lamps : 0; f.material.opacity = front; f.visible = front > 0.02; }
       uCar.value.set(z, drive * (1 - 0.6 * smooth(0.89, 0.92, p)), drive * (1 - smooth(0.89, 0.92, p)) , 0);
       wide.value = 0.055 + 0.21 * smooth(0.68, 0.76, p); bright.value = 1 + 0.7 * smooth(0.7, 0.78, p);
       tunnel.uRibW.value = wide.value + 0.03;
       tunnel.uTun.value = 1 - smooth(150, 178, z);
       time.value += dt * (p > 0.78 && p < 0.97 ? 1 : 0);
-      const out = p > 0.69; outside.visible = out; building.visible = p > 0.72; tube.visible = cap.visible = p < 0.87;
+      const near = p < 0.985, out = p > 0.69 && near; outside.visible = out; building.visible = p > 0.72 && near; floor.visible = hero.group.visible = near; tube.visible = cap.visible = p < 0.87;
       D.parked.forEach((c) => { c.group.visible = p > 0.8 && p < 0.976; }); D.roof.visible = p < 0.962; posts.visible = p < 0.95;
       floor.shade([{ x: 0, z, yaw: 0, s: 1 }, ...(p > 0.8 ? D.parkShade : [])]);
       let live = v > 1e-5;
@@ -226,10 +227,10 @@ vec4 floorBase(vec3 w){
     },
     pose(p, cam) {
       const k = sample(p), az = k[1] * Math.PI / 180, el = k[2] * Math.PI / 180, port = core.portrait;
-      const top = smooth(40, 80, k[2]), r = k[3] * (port ? (p > 0.89 && p < 0.95 ? 1.75 : 1.5) : 1), tz = k[6] + k[7] * k[10];
+      const top = smooth(40, 80, k[2]), r = k[3] * (port ? 1.5 + 0.55 * smooth(0.5, 0.56, p) * (1 - smooth(0.69, 0.74, p)) + 1.05 * smooth(0.86, 0.9, p) * (1 - smooth(0.945, 0.97, p)) : 1), tz = k[6] + k[7] * k[10];
       cam.look.set(k[4], k[5], tz);
       cam.position.set(k[4] + r * Math.sin(az) * Math.cos(el), Math.max(0.34, k[5] + r * Math.sin(el)), tz + r * Math.cos(az) * Math.cos(el));
-      cam.fov = k[8]; cam.sx = port ? 0 : k[9]; cam.sy = port && p < 0.69 ? 0.13 : 0; cam.top = top;
+      cam.fov = k[8]; cam.sx = port ? 0 : k[9] + (p < 0.69 ? Math.max(0, 1.78 - core.width / core.height) * 0.3 : 0); cam.sy = port && p < 0.69 ? 0.13 : 0; cam.top = top;
       if (D.revT < 0.6 && !D.calm) { const s = 0.006 * (1 - D.revT / 0.6); cam.position.x += (Math.random() - 0.5) * s; cam.position.y += (Math.random() - 0.5) * s; }
     },
     setVisible(v) { D.active = v; hero.group.visible = v; floor.visible = v; if (!v) { tube.visible = cap.visible = outside.visible = building.visible = false; D.parked.forEach((c) => { c.group.visible = false; }); tunnel.uTun.value = 0; } },

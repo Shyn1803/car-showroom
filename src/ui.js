@@ -73,16 +73,20 @@ export function createUI(on) {
     box.innerHTML = ''; labels = cars.map((c) => { const d = CARS.find((k) => k.id === c.id), b = document.createElement('button'); b.innerHTML = `<b>${esc(d.name)}</b><span></span>`; b.addEventListener('click', () => on.open(c.id)); b.addEventListener('pointerenter', () => on.hover(c.id)); b.addEventListener('focus', () => on.hover(c.id)); if (c.s.below) b.classList.add('main'); box.append(b); return { c, b, d, w: 0, cls: '' }; });
     texts();
   };
+  // the headline owns its corner: a label that drifts over it steps aside
+  const head = { x: 0, w: 0, h: 0, b: 0 }, h2 = $('.pick h2');
+  ui.measure = () => { const r = document.createRange(); r.selectNodeContents(h2); const w = r.getBoundingClientRect().width, a = h2.offsetHeight, p = h2.parentElement; head.x = p.offsetLeft; head.w = w; head.h = a + 30; head.b = innerHeight - p.offsetTop + 10; };
   const texts = () => labels.forEach((l) => { $('span', l.b).textContent = eur(l.d.price); l.w = l.b.offsetWidth || 150; });
   ui.project = (core, hover) => {
-    const W = core.width, H = core.height, m = 14, used = [];
+    const W = core.width, H = core.height, m = 14, used = [{ x: head.w / 2 + head.x, y: H - head.b, w: head.w, h: head.h }];
     const list = labels.map((l) => { v.copy(l.c.anchor); const dist = v.distanceTo(core.camera.position); v.project(core.camera); return { l, x: (v.x * 0.5 + 0.5) * W, y: (-v.y * 0.5 + 0.5) * H, back: v.z > 1, dist, pr: (l.c.s.below ? 0 : 1) + (l.c.id === hover ? -2 : 0) }; }).sort((a, b) => a.pr - b.pr || a.dist - b.dist);
     for (const o of list) {
       const { l } = o; if (!l.w) l.w = l.b.offsetWidth; const half = l.w / 2; let x = o.x, y = o.y, cls = '';
       if (o.back) x = W - x < W / 2 ? W + 999 : -999;
       if (x < half * 0.55) { x = m + half; cls = 'edge el'; } else if (x > W - half * 0.55) { x = W - m - half; cls = 'edge er'; } else x = clamp(x, m + half, W - m - half);
       const below = l.c.s.below && !cls, h = cls ? 30 : l.c.s.below || l.c.id === hover ? 72 : 54; y = cls ? clamp(y, H * 0.36, H * 0.52) : y; let top = below ? y : y - h; top = clamp(top, 60, H - 60);
-      const hit = used.some((r) => Math.abs(r.x - x) < (r.w + l.w) / 2 + 10 && Math.abs(r.y + r.h / 2 - top - h / 2) < (r.h + h) / 2 - 22); if (!hit) used.push({ x, y: top, w: l.w, h });
+      const clash = () => used.some((r) => Math.abs(r.x - x) < (r.w + l.w) / 2 + 10 && Math.abs(r.y + r.h / 2 - top - h / 2) < (r.h + h) / 2 - (cls ? 4 : 22));
+      let hit = clash(); for (let k = 0; hit && cls && k < 4; k++) { top += 14; hit = clash(); } if (!hit) used.push({ x, y: top, w: l.w, h });
       if (l.c.id === hover) cls += ' hot'; if (cls !== l.cls) { l.b.classList.remove('edge', 'el', 'er', 'hot'); cls.split(' ').filter(Boolean).forEach((k) => l.b.classList.add(k)); l.cls = cls; }
       l.b.style.opacity = hit ? 0 : 1; l.b.style.pointerEvents = hit ? 'none' : ''; l.b.style.transform = `translate3d(${(x - half).toFixed(1)}px,${top.toFixed(1)}px,0)`;
     }
@@ -100,8 +104,8 @@ export function createUI(on) {
   ui.tone = (v) => { root.dataset.tone = v; };
   ui.veil = (o) => { $('#veil').style.opacity = o; };
   ui.lang = () => {
-    root.lang = getLang(); $$('[data-t]').forEach((e) => { e.textContent = t(e.dataset.t); }); $$('[data-aria]').forEach((e) => e.setAttribute('aria-label', t(e.dataset.aria))); $('#lng').setAttribute('aria-label', t('otherLabel'));
-    gears.forEach((b, i) => b.setAttribute('aria-label', `${t('gear')} ${i + 1}: ${CARS[i].name}`)); build(); ui.slide(ui.car, false); if (labels.length) texts(); if (ui.sheetId) ui.sheet(ui.sheetId);
+    root.lang = getLang(); $$('[data-t]').forEach((e) => { e.textContent = t(e.dataset.t); }); if (matchMedia('(hover: none)').matches) $('[data-t="pickBody"]').textContent = t('pickTouch'); $$('[data-aria]').forEach((e) => e.setAttribute('aria-label', t(e.dataset.aria))); $('#lng').setAttribute('aria-label', t('otherLabel'));
+    gears.forEach((b, i) => b.setAttribute('aria-label', `${t('gear')} ${i + 1}: ${CARS[i].name}`)); build(); ui.slide(ui.car, false); ui.measure(); if (labels.length) texts(); if (ui.sheetId) ui.sheet(ui.sheetId);
   };
   $('#credits ul').innerHTML = CREDITS.map(([a, b, l, u]) => `<li><a href="${u}" target="_blank" rel="noopener">${esc(a)}</a><small>${esc(b)}, ${esc(l)}</small></li>`).join('');
   $('#prev').addEventListener('click', () => on.step(-1)); $('#next').addEventListener('click', () => on.step(1)); $('#hprev').addEventListener('click', () => on.car(-1)); $('#hnext').addEventListener('click', () => on.car(1));

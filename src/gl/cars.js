@@ -74,7 +74,8 @@ export class Car {
       if (!o.isMesh) return;
       const src = o.material; let m = cache.get(src.uuid);
       if (!m) { m = this.dress(src, isPaint, paint); cache.set(src.uuid, m); }
-      o.material = m; if (m.transparent) o.renderOrder = 2;
+      // skin first, cabin and engine last: what the bodywork hides is then rejected before it is shaded
+      o.material = m; o.renderOrder = m.transparent ? 2 : isPaint.test(src.name) ? 0 : /interior|int_color|details_int|base_mat|calliper|light/i.test(src.name) ? 2 : 1;
     });
     for (const n of ['wheel_fl', 'wheel_fr', 'wheel_rl', 'wheel_rr']) { const w = root.getObjectByName(n); if (w) this.wheels.push(w); }
     this.full = root; this.body = root.getObjectByName('body'); this.group.add(root);
@@ -97,7 +98,7 @@ export class Car {
         m.onBeforeCompile = (s) => {
           s.uniforms.uRev = this.reveal;
           s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;').replace('#include <project_vertex>', '#include <project_vertex>\nvWP=(modelMatrix*vec4(transformed,1.)).xyz;');
-          s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uRev;varying vec3 vWP;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n{float c=.5+floor((abs(vWP.x)-.5)/.125)*.125;float k=.5+uRev*.62;totalEmissiveRadiance*=mix(.05,1.,1.-smoothstep(k-.09,k,c));}');
+          s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uRev;varying vec3 vWP;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n{totalEmissiveRadiance*=.35+3.4*dot(totalEmissiveRadiance,vec3(.16));float c=.5+floor((abs(vWP.x)-.5)/.125)*.125;float k=.5+uRev*.62;totalEmissiveRadiance*=mix(.05,1.,1.-smoothstep(k-.09,k,c));}');
         };
         m.customProgramCacheKey = () => 'lamp';
       }

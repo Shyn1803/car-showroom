@@ -28,6 +28,7 @@ export function createCore(canvas) {
   let slow = 0, fast = 0, skip = 40;
   const applyScale = (s) => { core.scale = s; renderer.setPixelRatio(s); core.onscale?.(); core.dirty = true; };
   core.setScale = (s) => { core.maxScale = Math.max(core.maxScale, s); applyScale(s); core.locked = true; };
+  core.setBase = (s) => { applyScale(s); core.failed = s + 0.05; };
   core.measure = (ms, busy) => {
     if (ms > 250) return;
     core.ema += (ms - core.ema) * 0.1;
@@ -36,7 +37,7 @@ export function createCore(canvas) {
     if (skip-- > 0) return;
     if (core.ema > 19) { slow++; fast = 0; } else if (core.ema < 17.4) { fast++; slow = 0; } else { slow = fast = 0; }
     const floor = 0.6 * Math.min(1, core.maxScale);
-    if (slow > 32 && core.scale > floor) { applyScale(Math.max(floor, core.scale - 0.12)); slow = 0; skip = 24; core.failed = core.scale + 0.12; }
+    if (slow > 70 && core.scale > floor) { applyScale(Math.max(floor, core.scale - 0.12)); slow = 0; skip = 60; core.failed = core.scale + 0.12; }
     // do not climb back to a resolution that already proved too heavy
     if (fast > 240 && core.scale < core.maxScale && core.scale + 0.06 < (core.failed ?? 9)) { applyScale(Math.min(core.maxScale, core.scale + 0.06)); fast = 0; skip = 24; }
   };
@@ -107,7 +108,21 @@ export function buildEnvironments(renderer) {
   return out;
 }
 
+// Value noise (r) and 4-octave fbm (g) baked once into a tiling texture: two fetches replace ~60 hash evaluations per pixel,
+// and mipmaps keep the far field calm. One unit of p is one noise cell; the tile repeats every 64 cells.
+export const noise = { value: null };
+export function bakeNoise() {
+  const N = 512, d = new Float32Array(N * N * 4), lat = new Map();
+  const grid = (n) => { if (!lat.has(n)) { const a = new Float32Array(n * n); let s = n * 7919 + 1; for (let i = 0; i < a.length; i++) { s = (s * 1664525 + 1013904223) >>> 0; a[i] = s / 4294967296; } lat.set(n, a); } return lat.get(n); };
+  const val = (n, x, y) => { const g = grid(n), i = Math.floor(x), j = Math.floor(y); let fx = x - i, fy = y - j; fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy); const a = i % n, b = (i + 1) % n, c = (j % n) * n, e = ((j + 1) % n) * n; return (g[c + a] * (1 - fx) + g[c + b] * fx) * (1 - fy) + (g[e + a] * (1 - fx) + g[e + b] * fx) * fy; };
+  for (let y = 0, k = 0; y < N; y++) for (let x = 0; x < N; x++, k += 4) { let amp = 0.5, sum = 0; for (let n = 64; n <= 512; n *= 2) { sum += amp * val(n, x * n / N, y * n / N); amp *= 0.5; } d[k] = val(64, x / 8, y / 8); d[k + 1] = sum; d[k + 3] = 1; }
+  const half = new Uint16Array(d.length); for (let i = 0; i < d.length; i++) half[i] = THREE.DataUtils.toHalfFloat(d[i]);
+  const t = new THREE.DataTexture(half, N, N, THREE.RGBAFormat, THREE.HalfFloatType); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; noise.value = t;
+}
 export const NOISE = /* glsl */`
+uniform sampler2D tNoise;
+float tnoise(vec2 p){return texture2D(tNoise,p/64.).r;}
+float tfbm(vec2 p){return texture2D(tNoise,p/64.).g;}
 float hash1(float n){return fract(sin(n*127.1)*43758.5453);}
 float hash2(vec2 p){p=fract(p*vec2(123.34,345.45));p+=dot(p,p+34.345);return fract(p.x*p.y);}
 float vnoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash2(i),hash2(i+vec2(1,0)),f.x),mix(hash2(i+vec2(0,1)),hash2(i+vec2(1,1)),f.x),f.y);}

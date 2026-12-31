@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { NOISE, REFLECT } from './core.js';
+import { NOISE, REFLECT, noise } from './core.js';
 
 // Polished floor with a real planar reflection. Differs from three's Reflector where it matters for speed and looks:
 // the mirror pass renders layer 1 only (single-draw-call car twins), at half resolution, with mips for a wet blur,
@@ -12,7 +12,7 @@ export class MirrorFloor extends THREE.Mesh {
   constructor({ width, depth, glsl, uniforms = {}, r0 = 0.2, strength = 0.9, blur = 0.004, lod = 1.6 }) {
     const rt = new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
     const cars = Array.from({ length: 8 }, () => new THREE.Vector4());
-    const u = { tRefl: { value: rt.texture }, uTex: { value: new THREE.Matrix4() }, uR0: { value: r0 }, uStrength: { value: strength }, uBlur: { value: blur }, uLod: { value: lod }, uCars: { value: cars }, uCarN: { value: 0 }, uOn: { value: 1 }, ...uniforms };
+    const u = { tRefl: { value: rt.texture }, uTex: { value: new THREE.Matrix4() }, uR0: { value: r0 }, uStrength: { value: strength }, uBlur: { value: blur }, uLod: { value: lod }, uCars: { value: cars }, uCarN: { value: 0 }, uOn: { value: 1 }, tNoise: noise, ...uniforms };
     super(new THREE.PlaneGeometry(width, depth).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
       uniforms: u,
       vertexShader: /* glsl */`uniform mat4 uTex;varying vec4 vR;varying vec3 vW;void main(){vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;vR=uTex*w;gl_Position=projectionMatrix*viewMatrix*w;}`,
@@ -26,9 +26,9 @@ void main(){
   vec3 V=normalize(cameraPosition-vW);
   vec4 b=floorBase(vW);
   float sh=carShade(vW.xz);
-  vec2 uv=vR.xy/vR.w;uv+=(vnoise(vW.xz*7.)-.5)*.0035;
-  vec3 r=vec3(0.);float ws=0.;
-  for(int i=-2;i<=3;i++){float w=1.-abs(float(i))*.2;r+=textureLod(tRefl,uv+vec2(0.,float(i)*uBlur),uLod).rgb*w;ws+=w;}
+  vec2 uv=vR.xy/vR.w;uv+=(tnoise(vW.xz*7.)-.5)*.0035;
+  vec3 r=vec3(0.);float ws=1.;
+  if(uOn>.004){ws=0.;for(int i=-2;i<=3;i++){float w=1.-abs(float(i))*.2;r+=textureLod(tRefl,uv+vec2(0.,float(i)*uBlur),uLod).rgb*w;ws+=w;}}
   float F=uR0+(1.-uR0)*pow(1.-max(V.y,0.),4.);
   gl_FragColor=vec4(b.rgb*(1.-.93*sh)+r/ws*F*uStrength*b.a*uOn*(1.-.45*sh),1.);
   #include <tonemapping_fragment>
@@ -39,6 +39,7 @@ void main(){
   setSize(core) { const k = core.scale * this.res; this.rt.setSize(Math.max(64, Math.round(core.width * k)), Math.max(64, Math.round(core.height * k))); }
   shade(list) { list.forEach((c, i) => this.cars[i].set(c.x, c.z, c.yaw, c.s ?? 1)); this.u.uCarN.value = list.length; }
   render(core) {
+    if (this.u.uOn.value < 0.004) return;
     const { renderer, scene, camera } = core;
     camera.updateMatrixWorld();
     pos.setFromMatrixPosition(camera.matrixWorld);
@@ -61,8 +62,8 @@ void main(){
     e[2] = clip.x; e[6] = clip.y; e[10] = clip.z + 1; e[14] = clip.w;
     mirror.projectionMatrixInverse.copy(m).invert();
     mirror.layers.set(REFLECT);
-    this.visible = false;
+    const was = this.visible; this.visible = false;
     renderer.setRenderTarget(this.rt); renderer.clear(); renderer.render(scene, mirror); renderer.setRenderTarget(null);
-    this.visible = true;
+    this.visible = was;
   }
 }

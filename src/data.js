@@ -29,5 +29,5 @@ export const CREDITS = [
   ['2022 Porsche 911 GT3 (992)', 'Ddiaz Design', 'CC BY-NC-SA 4.0', 'https://sketchfab.com/3d-models/2022-porsche-911-gt3-992-ba01afbaf32846e598db315be3507db3'],
   ['2020 Ferrari SF90 Stradale', 'Ddiaz Design', 'CC BY-NC-SA 4.0', 'https://sketchfab.com/3d-models/2020-ferrari-sf90-stradale-4f29eca908de4facbac3ed6f9519c585'],
   ['2021 Bugatti Chiron Pur Sport', 'Ddiaz Design', 'CC BY-NC-SA 4.0', 'https://sketchfab.com/3d-models/2021-bugatti-chiron-pur-sport-f791c209b88249e9856a552672b64fea'],
-  ['Low Poly Helicopter', 'Sketchfab', 'CC BY 4.0', 'https://sketchfab.com/3d-models/none-5bbed2de9baa4a13a7faa72653b78b64'],
+  ['Low Poly Helicopter', 'antonmoek', 'CC BY 4.0', 'https://sketchfab.com/3d-models/none-5bbed2de9baa4a13a7faa72653b78b64'],
 ];

@@ -62,7 +62,7 @@ void main(){
   wall.position.set(0, 9, -4.6); group.add(wall);
 
   const floor = new MirrorFloor({
-    width: 64, depth: 26, r0: 0.16, strength: 0.95, blur: 0.0042, lod: 1.5, uniforms: u,
+    width: 64, depth: 60, r0: 0.16, strength: 0.95, blur: 0.0042, lod: 1.5, uniforms: u,
     glsl: /* glsl */`${ROOM_GLSL}uniform vec4 uHead;
 vec4 floorBase(vec3 w){
   float k=step(uSplit,w.x);vec3 c=k>.5?uFlo[0]:uFlo[1];vec4 p=k>.5?uP[0]:uP[1];
@@ -77,7 +77,7 @@ vec4 floorBase(vec3 w){
   float d=w.x-uSplit;c+=uEdge*vec3(.72,.9,1.)*exp(-abs(d)*1.4)*.5;
   return vec4(c,mix(.62,1.15,dark));
 }` });
-  floor.position.set(0, 0, 5); group.add(floor);
+  floor.position.set(0, 0, 22); group.add(floor);
 
   // cars and extruded names
   const slots = CARS.map((c, i) => {
