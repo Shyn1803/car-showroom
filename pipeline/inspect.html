@@ -1,0 +1,15 @@
+<!doctype html><style>body{margin:0;background:#888}</style><script type="importmap">{"imports":{"three":"/pipeline/node_modules/three/build/three.module.js","three/addons/":"/pipeline/node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';import {DRACOLoader} from 'three/addons/loaders/DRACOLoader.js';import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+const W=640,H=400,r=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});r.setSize(W,H);r.toneMapping=THREE.ACESFilmicToneMapping;document.body.append(r.domElement);
+const pm=new THREE.PMREMGenerator(r),env=pm.fromScene(new RoomEnvironment(),.04).texture;
+const L=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).setDRACOLoader(new DRACOLoader().setDecoderPath('/pipeline/node_modules/three/examples/jsm/libs/draco/'));
+window.shot=async(url,views)=>{const g=await L.loadAsync(url);const s=new THREE.Scene();s.background=new THREE.Color(0x9a9a9a);s.environment=env;s.add(g.scene);
+ const b=new THREE.Box3().setFromObject(g.scene),c=b.getCenter(new THREE.Vector3()),z=b.getSize(new THREE.Vector3());const R=Math.max(z.x,z.y,z.z);
+ const cam=new THREE.PerspectiveCamera(28,W/H,R*.01,R*20);const o=[];for(const [x,y,zz,k] of views){cam.position.set(c.x+x*R*k,c.y+y*R*k,c.z+zz*R*k);cam.lookAt(c);r.render(s,cam);o.push(r.domElement.toDataURL('image/jpeg',.85))}
+ const nodes=[];g.scene.traverse(n=>{if(n.isMesh){n.geometry.computeBoundingBox();const bb=new THREE.Box3().setFromObject(n);const m=n.material;nodes.push([n.name.slice(-34),m.name,Math.round((n.geometry.index?.count||0)/3),bb.getCenter(new THREE.Vector3()).toArray().map(v=>+v.toFixed(2)).join(','),bb.getSize(new THREE.Vector3()).toArray().map(v=>+v.toFixed(2)).join(','),'#'+(m.color?.getHexString()||''),'m'+(m.metalness??''),'r'+(+(m.roughness??0).toFixed(2)),m.map?'map':'',m.transparent?'T'+m.opacity:'',m.transmission?'tr':'',m.emissive&&m.emissive.getHex()?'em':'',m.side===2?'DS':''].join(' | '))}});
+ return {o,size:z.toArray().map(v=>+v.toFixed(3)),min:b.min.toArray().map(v=>+v.toFixed(3)),calls:r.info.render.calls,tri:r.info.render.triangles,nodes}};
+window.close=async(u,vs)=>{const g=await L.loadAsync(u);const s=new THREE.Scene();s.background=new THREE.Color(0x777777);s.environment=env;s.environmentIntensity=1.6;s.add(g.scene);const cam=new THREE.PerspectiveCamera(32,W/H,.05,50);return vs.map(v=>{cam.position.set(v[0],v[1],v[2]);cam.lookAt(v[3],v[4],v[5]);r.render(s,cam);return r.domElement.toDataURL('image/jpeg',.9)})};
+window.words=async u=>{const g=await L.loadAsync(u);const s=new THREE.Scene();s.background=new THREE.Color(0x777777);s.environment=env;g.scene.children.forEach((w,i)=>{w.position.set(i%2?2.9:-2.9,2.6-Math.floor(i/2)*1.6,0)});s.add(g.scene);const cam=new THREE.PerspectiveCamera(32,W/H,.05,50);cam.position.set(1.5,2.4,12);cam.lookAt(0,1.4,0);r.render(s,cam);return r.domElement.toDataURL('image/jpeg',.9)};
+window.ready=true;
+</script>

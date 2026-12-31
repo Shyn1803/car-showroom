@@ -1,0 +1,3 @@
+import {chromium} from 'playwright-core';import fs from 'fs';import path from 'path';import {serve} from './server.mjs';const out=process.argv[2];fs.mkdirSync(out,{recursive:true});const s=await serve(path.resolve(import.meta.dirname,'..'));
+const b=await chromium.launch({channel:'chrome',headless:true,args:['--use-angle=d3d11','--enable-gpu','--ignore-gpu-blocklist']});const pg=await b.newPage({viewport:{width:640,height:400}});pg.on('pageerror',e=>console.log('PE',e.message));await pg.goto(`http://127.0.0.1:${s.port}/pipeline/inspect.html`);await pg.waitForFunction('window.ready');
+const o=await pg.evaluate(()=>words('/public/models/words.glb'));fs.writeFileSync(out+'/w.jpg',Buffer.from(o.split(',')[1],'base64'));await b.close();s.close();

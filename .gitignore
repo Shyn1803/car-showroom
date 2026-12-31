@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.vercel/
+assets-src/raw/
+reference/
+.agent-team/
+shots/
+*.log
+.env*
