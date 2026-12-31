@@ -23,10 +23,11 @@ export function createUI(on) {
     const len = pts.slice(1).map((p, k) => Math.hypot(p[0] - pts[k][0], p[1] - pts[k][1])); route = { pts, len, total: len.reduce((a, b) => a + b, 0) || 1, t: 0, i };
   };
   ui.tick = (dt) => {
-    if (!route) return; route.t = Math.min(1, route.t + dt / 0.44); const q = route.t, e = q < 0.5 ? 4 * q * q * q : 1 - (-2 * q + 2) ** 3 / 2; let d = e * route.total, k = 0;
+    if (!route) return false; route.t = Math.min(1, route.t + dt / 0.44); const q = route.t, e = q < 0.5 ? 4 * q * q * q : 1 - (-2 * q + 2) ** 3 / 2; let d = e * route.total, k = 0;
     while (k < route.len.length - 1 && d > route.len[k]) d -= route.len[k++];
     const f = route.len[k] ? Math.min(1, d / route.len[k]) : 1, a = route.pts[k], b = route.pts[k + 1]; dx = a[0] + (b[0] - a[0]) * f; dy = a[1] + (b[1] - a[1]) * f; put();
     if (route.t >= 1) { gears[route.i].setAttribute('aria-current', 'true'); route = null; }
+    return true;
   };
 
   // ------------------------------------------------ speedometer
@@ -79,7 +80,7 @@ export function createUI(on) {
   const texts = () => labels.forEach((l) => { $('span', l.b).textContent = eur(l.d.price); l.w = l.b.offsetWidth || 150; });
   ui.project = (core, hover) => {
     const W = core.width, H = core.height, m = 14, used = [{ x: head.w / 2 + head.x, y: H - head.b, w: head.w, h: head.h }];
-    const list = labels.map((l) => { v.copy(l.c.anchor); const dist = v.distanceTo(core.camera.position); v.project(core.camera); return { l, x: (v.x * 0.5 + 0.5) * W, y: (-v.y * 0.5 + 0.5) * H, back: v.z > 1, dist, pr: (l.c.s.below ? 0 : 1) + (l.c.id === hover ? -2 : 0) }; }).sort((a, b) => a.pr - b.pr || a.dist - b.dist);
+    const list = labels.map((l) => { v.copy(l.c.anchor); const dist = v.distanceTo(core.camera.position); v.project(core.camera); return { l, x: (v.x * 0.5 + 0.5) * W, y: (-v.y * 0.5 + 0.5) * H, back: v.z > 1, dist, pr: (l.c.s.below ? 0 : 1) + (l.c.id === hover ? -2 : 0) + (document.activeElement === l.b ? -3 : 0) }; }).sort((a, b) => a.pr - b.pr || a.dist - b.dist);
     for (const o of list) {
       const { l } = o; if (!l.w) l.w = l.b.offsetWidth; const half = l.w / 2; let x = o.x, y = o.y, cls = '';
       if (o.back) x = W - x < W / 2 ? W + 999 : -999;
@@ -88,19 +89,27 @@ export function createUI(on) {
       const clash = () => used.some((r) => Math.abs(r.x - x) < (r.w + l.w) / 2 + 10 && Math.abs(r.y + r.h / 2 - top - h / 2) < (r.h + h) / 2 - (cls ? 4 : 22));
       let hit = clash(); if (hit && cls) { const t0 = top; for (const d of [-14, 14, -28, 28, -42, 42]) { top = t0 + d; hit = clash(); if (!hit) break; } } if (!hit) used.push({ x, y: top, w: l.w, h });
       if (l.c.id === hover) cls += ' hot'; if (cls !== l.cls) { l.b.classList.remove('edge', 'el', 'er', 'hot'); cls.split(' ').filter(Boolean).forEach((k) => l.b.classList.add(k)); l.cls = cls; }
-      l.b.style.opacity = hit ? 0 : 1; l.b.style.pointerEvents = hit ? 'none' : ''; l.b.style.transform = `translate3d(${(x - half).toFixed(1)}px,${top.toFixed(1)}px,0)`;
+      l.b.style.opacity = hit ? 0 : 1; l.b.tabIndex = hit ? -1 : 0; l.b.style.pointerEvents = hit ? 'none' : ''; l.b.style.transform = `translate3d(${(x - half).toFixed(1)}px,${top.toFixed(1)}px,0)`;
     }
   };
 
   // ------------------------------------------------ spec sheet
   ui.sheet = (id) => {
-    ui.sheetId = id; const el = $('#sheet'); if (!id) return; const c = CARS.find((k) => k.id === id); let i = 3;
+    ui.sheetId = id; const el = $('#sheet'); if (!id) return; const held = el.contains(document.activeElement); const c = CARS.find((k) => k.id === id); let i = 3;
     const rows = [[t('year'), c.year], [t('km'), `${num(c.km)} km`], [t('power'), `${num(c.hp)} ${t('hp')}`], [t('sprint'), `${dec(c.sprint)} s`], [t('vmax'), `${num(c.vmax)} km/h`], [t('torque'), `${num(c.nm)} Nm`], [t('engine'), pick(c.engine)], [t('gearbox'), pick(c.gearbox)], [t('colour'), pick(c.colour)]];
     el.innerHTML = `<button id="back" style="--i:0"><svg viewBox="0 0 24 12"><path d="M7 1 1.5 6 7 11M2 6h22"/></svg>${esc(t('back'))}</button><h2 style="--i:1">${esc(c.name)}</h2><p class="eur" style="--i:2">${eur(c.price)}</p>${rows.map(([a, b]) => `<div class="row" style="--i:${i++}"><span>${esc(a)}</span><b>${esc(b)}</b></div>`).join('')}<p class="note" style="--i:${i}">${esc(t('example'))}</p>`;
-    $('#back').addEventListener('click', () => on.open(null));
+    $('#back').addEventListener('click', () => on.open(null)); if (held) $('#back').focus({ preventScroll: true });
   };
 
-  ui.act = (a) => { if (root.dataset.act !== a) { root.dataset.act = a; $('#slider').inert = a !== 'slider'; } };
+  // Only the current act can be tabbed into; focus follows the visitor into a car and back to its label.
+  const zones = [['#slider', 'slider'], ['#gauge', 'drive'], ['.pick', 'hall'], ['#labels', 'hall'], ['#sheet', 'car'], ['.step', 'car']].map(([q, a]) => [$(q), a]);
+  const gate = (a) => zones.forEach(([el, z]) => { el.inert = z !== a; });
+  gate(root.dataset.act);
+  ui.act = (a) => {
+    const was = root.dataset.act; if (was === a) return; root.dataset.act = a; gate(a);
+    if (a === 'car') $('#back')?.focus({ preventScroll: true });
+    else if (was === 'car' && a === 'hall') labels.find((l) => l.c.id === ui.sheetId)?.b.focus({ preventScroll: true });
+  };
   ui.tone = (v) => { root.dataset.tone = v; };
   ui.veil = (o) => { $('#veil').style.opacity = o; };
   ui.lang = () => {
@@ -113,7 +122,11 @@ export function createUI(on) {
   const loader = $('#loader'), outp = $('output', loader); let pc = 0;
   ui.load = (f) => { pc = Math.max(pc, f); loader.style.setProperty('--p', pc); outp.textContent = Math.round(pc * 100); };
   ui.ready = () => loader.classList.add('done');
-  ui.fail = (m) => { outp.remove(); loader.insertAdjacentHTML('beforeend', `<p class="msg">${esc(m)}</p>`); };
+  // No 3D: say why, then give the same content as a plain page.
+  ui.fail = (m) => {
+    root.dataset.act = 'text'; loader.remove();
+    $('main').innerHTML = `<div id="plain"><p class="msg" role="alert">${esc(m)}</p>${CHAPTERS.map((c) => `<section><h2>${pick(c.title).map(esc).join(' ')}</h2><p>${esc(pick(c.body))}</p></section>`).join('')}<h2>${esc(t('pick'))}</h2>${CARS.map((c) => `<section><h3>${esc(c.name)}</h3><p>${eur(c.price)}. ${esc(pick(c.engine))}, ${num(c.hp)} ${esc(t('hp'))}, 0-100 km/h ${dec(c.sprint)} s, ${num(c.vmax)} km/h.</p></section>`).join('')}<p>${esc(t('example'))}</p></div>`;
+  };
   ui.lang();
   return ui;
 }

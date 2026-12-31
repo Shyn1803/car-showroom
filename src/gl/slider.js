@@ -28,10 +28,10 @@ export function createSlider(core, env) {
     uniforms: u,
     vertexShader: 'varying vec3 vW;void main(){vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}',
     fragmentShader: /* glsl */`varying vec3 vW;${NOISE}${ROOM_GLSL}
-vec3 room(vec3 top,vec3 bot,vec4 p){
+vec3 room(vec3 top,vec3 bot,vec4 p,float wx){
   vec3 c=mix(bot,top,smoothstep(-.5,6.5,vW.y));
   if(p.x>.5){
-    float cx=vW.x/.46,id=floor(cx),f=fract(cx),w=fwidth(cx);
+    float cx=vW.x/.46,id=floor(cx),f=fract(cx),w=wx/.46;
     float grain=fbm(vec2(vW.x*11.,vW.y*.55+id*9.));
     c*=(.45+1.1*hash1(id))*(.45+1.1*grain);
     c*=.35+.65*smoothstep(0.,.05+w,f)*smoothstep(0.,.05+w,1.-f);
@@ -51,7 +51,8 @@ vec3 room(vec3 top,vec3 bot,vec4 p){
 }
 void main(){
   float k=step(uSplit,vW.x);
-  vec3 c=k>.5?room(uTop[0],uBot[0],uP[0]):room(uTop[1],uBot[1],uP[1]);
+  float wx=fwidth(vW.x); // taken before the rooms branch: derivatives are undefined inside
+  vec3 c=k>.5?room(uTop[0],uBot[0],uP[0],wx):room(uTop[1],uBot[1],uP[1],wx);
   float d=vW.x-uSplit;
   c+=uEdge*(vec3(.72,.9,1.)*exp(-abs(d)*1.1)*.55+vec3(1.)*(1.-smoothstep(.03,.09,abs(d)))*3.);
   c+=vec3(1.)*(1.-smoothstep(.012,.03,abs(vW.y-.03)))*.25;
@@ -116,7 +117,7 @@ vec4 floorBase(vec3 w){
       slots.forEach((s) => { const k = Math.min(S.view * 0.86 / s.width, core.portrait ? 2.2 : 2.25); s.word.scale.setScalar(k); s.word.position.set(0, 0, -2.7); s.k = k; s.base = (core.portrait ? 1.7 : 1.62 + (2.25 - k) * 0.42) / k; });
       core.camera.up.set(0, 1, 0);
     },
-    pose(cam) { cam.position.set(0, 1.62, S.dist); cam.look.set(0, core.portrait ? 1.35 : 1.42, 0); cam.fov = 30; cam.sx = 0; },
+    pose(cam) { cam.position.set(0, 1.62, S.dist); cam.look.set(0, core.portrait ? 1.35 : 1.42, 0); cam.fov = 30; cam.sx = cam.sy = 0; },
     show(i) {
       S.index = i; S.t = 1; S.busy = false; S.from = -1;
       setRoom(0, i); setRoom(1, i); u.uSplit.value = 99; u.uEdge.value = 0;
@@ -125,9 +126,8 @@ vec4 floorBase(vec3 w){
       core.dirty = true;
     },
     go(i) {
-      if (i === S.index && S.t >= 1) return false;
-      if (S.busy) S.show(S.index);
       if (i === S.index) return false;
+      if (S.busy) S.show(S.index);
       if (S.reduced) { S.show(i); return true; }
       S.from = S.index; S.index = i; S.t = 0; S.busy = true; S.fired = false; S.blink = 0;
       setRoom(0, S.from); setRoom(1, i);

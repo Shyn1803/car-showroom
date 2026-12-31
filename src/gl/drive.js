@@ -104,7 +104,7 @@ void main(){
   const sky = both(new THREE.Mesh(new THREE.SphereGeometry(900, 32, 24), shaderMat(/* glsl */`
 void main(){vec3 d=normalize(vW-vec3(0.,0.,300.));float y=d.y;
   vec3 c=mix(vec3(.62,.25,.15),vec3(.17,.13,.30),smoothstep(-.01,.12,y));c=mix(c,vec3(.014,.06,.22),smoothstep(.07,.36,y));
-  c+=vec3(1.,.5,.22)*exp(-pow(length(d-normalize(vec3(.42,.02,1.)))*2.6,2.))*.3;
+  c+=vec3(1.,.5,.22)*exp(-sq(length(d-normalize(vec3(.42,.02,1.)))*2.6))*.3;
   float cl=tfbm(vec2(d.x*5.+2.,y*26.));c=mix(c,vec3(.45,.22,.24),smoothstep(.55,.85,cl)*(1.-smoothstep(.04,.24,y))*.5);
   gl_FragColor=vec4(c,1.);//OUT
 }`, {}, { side: THREE.BackSide, depthWrite: false })));
@@ -126,8 +126,10 @@ void main(){vec2 q=vW.xz;float dist=length(cameraPosition-vW);
   const floor = new MirrorFloor({
     width: 84, depth: 560, r0: 0.22, strength: 1, blur: 0.0045, lod: 1.4, uniforms: { uCar, uW: wide, uDoor },
     glsl: /* glsl */`uniform vec4 uCar;uniform float uW,uDoor;
-float ln(float d,float w){float f=fwidth(d);return 1.-smoothstep(w,w+f*1.3+.004,abs(d));}
+float gF; // pixel footprint along x, taken once outside every branch
+float ln(float d,float w){float f=gF;return 1.-smoothstep(w,w+f*1.3+.004,abs(d));}
 vec4 floorBase(vec3 w){
+  gF=fwidth(w.x);float gZ=fwidth(w.z);
   float nA=tnoise(w.xz*3.),nB=tfbm(w.xz*.25);vec3 c;float g=1.;float dist=length(cameraPosition-w);
   if(w.z<176.){
     c=vec3(.013,.014,.016)*(.8+.5*nA);
@@ -136,7 +138,7 @@ vec4 floorBase(vec3 w){
     c+=vec3(.9,.94,1.)*ln(abs(w.x)-3.1,.028)*.75*mix(.35,1.,o);
     c+=vec3(1.,.3,.05)*ln(w.x,.05)*1.1*o;
   }else{
-    vec2 t=w.xz/3.,id=floor(t),f=abs(fract(t)-.5);float fw=max(fwidth(t.x),fwidth(t.y));
+    vec2 t=w.xz/3.,id=floor(t),f=abs(fract(t)-.5);float fw=max(gF,gZ)/3.;
     float seam=smoothstep(.485-fw,.497,max(f.x,f.y))*(1.-smoothstep(.12,.4,fw));
     c=vec3(.0052,.017,.062)*(.62+.8*mix(hash2(id),.5,smoothstep(.2,.7,fw)))*(1.-.6*seam)*(.85+.3*nB);
     g=.36;
@@ -153,7 +155,7 @@ vec4 floorBase(vec3 w){
   }
   // the car's own light: two merging beams ahead, a red pool behind
   float zf=w.z-(uCar.x+2.2);
-  if(uCar.y>0.&&zf>0.){float s=.42+zf*.17;float b=exp(-pow((w.x-.7)/s,2.))+exp(-pow((w.x+.7)/s,2.));c+=vec3(.86,.93,1.)*b*uCar.y*exp(-zf*.075)*smoothstep(0.,1.4,zf)*.85;}
+  if(uCar.y>0.&&zf>0.){float s=.42+zf*.17;float b=exp(-sq((w.x-.7)/s))+exp(-sq((w.x+.7)/s));c+=vec3(.86,.93,1.)*b*uCar.y*exp(-zf*.075)*smoothstep(0.,1.4,zf)*.85;}
   vec2 r=vec2(w.x/1.9,(w.z-(uCar.x-3.9))/2.3);float rd=exp(-dot(r,r))*uCar.z;c=mix(c,vec3(.62,.0,.004),min(1.,rd*1.15));g*=1.-.6*rd;
   return vec4(c,g);
 }` });
@@ -174,7 +176,7 @@ vec4 floorBase(vec3 w){
   const roof = new THREE.Mesh(new THREE.PlaneGeometry(80, 52), new THREE.MeshBasicMaterial({ map: tex, transparent: true, color: new THREE.Color(1.5, 1.5, 1.5), depthWrite: false })); roof.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 1, 0))); roof.position.set(0, 8.23, 26); roof.renderOrder = 1; building.add(roof); D.roof = roof;
   if (assets.helicopter) { const h = assets.helicopter.clone(true); const b = new THREE.Box3().setFromObject(h), c = b.getCenter(new THREE.Vector3()), s = 12 / (b.max.x - b.min.x); h.traverse((o) => { if (o.isMesh) { o.material = o.material.clone(); o.material.envMapIntensity = 1.4; } }); h.position.set(-c.x * s, -b.min.y * s, -c.z * s); h.scale.setScalar(s); const g = new THREE.Group(); g.add(h); g.position.set(-26, 8.25, 37); g.rotation.y = 0.7; building.add(g); }
   // front: copper fascia, mullions, glass, and the lit portal in the shape of the mark
-  const fascia = both(new THREE.Mesh(new THREE.PlaneGeometry(72, 1.7), shaderMat('void main(){float g=.8+.35*tfbm(vec2(vW.x*.7,vW.y*6.));vec3 c=vec3(.15,.055,.02)*g*(.5+.8*smoothstep(7.2,5.6,vW.y));c+=vec3(1.,.36,.08)*exp(-(vW.y-5.5)*8.)*.8;gl_FragColor=vec4(c,1.);//OUT\n}')));
+  const fascia = both(new THREE.Mesh(new THREE.PlaneGeometry(72, 1.7), shaderMat('void main(){float g=.8+.35*tfbm(vec2(vW.x*.7,vW.y*6.));vec3 c=vec3(.15,.055,.02)*g*(.5+.8*(1.-smoothstep(5.6,7.2,vW.y)));c+=vec3(1.,.36,.08)*exp(-(vW.y-5.5)*8.)*.8;gl_FragColor=vec4(c,1.);//OUT\n}')));
   fascia.rotation.y = Math.PI; fascia.position.set(0, 6.35, 0.1); building.add(fascia);
   const mull = []; for (let i = -9; i <= 9; i++) if (Math.abs(i) > 1) mull.push([0.12, 5.5, 0.18, at(i * 4, 2.75, 0.15)]); mull.push([72, 0.1, 0.18, at(0, 5.5, 0.15)]); for (const s of [-1, 1]) mull.push([1.2, 8, 1.2, at(s * 36.4, 3.6, 0.4)]);
   building.add(both(new THREE.Mesh(mergeBoxes(mull), new THREE.MeshBasicMaterial({ color: 0x050506 }))));
@@ -192,7 +194,7 @@ vec4 floorBase(vec3 w){
   const flames = [-0.13, 0.13].map((x) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: flareTexture(), blending: THREE.AdditiveBlending, depthWrite: false, color: 0xbfd8ff })); s.position.set(x, 0.39, -2.45); s.visible = false; s.renderOrder = 6; hero.group.add(s); return s; });
   const SM = 28, sp = new Float32Array(SM * 3), sa = new Float32Array(SM), smoke = [];
   const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(sp, 3)); sg.setAttribute('a', new THREE.BufferAttribute(sa, 1));
-  const smokePts = new THREE.Points(sg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uH: { value: 900 } }, vertexShader: 'attribute float a;varying float vA;uniform float uH;void main(){vA=a;vec4 m=modelViewMatrix*vec4(position,1.);gl_PointSize=uH*(.28+1.1*(1.-a))/-m.z;gl_Position=projectionMatrix*m;}', fragmentShader: 'varying float vA;void main(){float d=length(gl_PointCoord-.5);float s=smoothstep(.5,.05,d);gl_FragColor=vec4(vec3(.62,.68,.78),s*vA*.2);}' }));
+  const smokePts = new THREE.Points(sg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uH: { value: 900 } }, vertexShader: 'attribute float a;varying float vA;uniform float uH;void main(){vA=a;vec4 m=modelViewMatrix*vec4(position,1.);gl_PointSize=uH*(.28+1.1*(1.-a))/-m.z;gl_Position=projectionMatrix*m;}', fragmentShader: 'varying float vA;void main(){float d=length(gl_PointCoord-.5);float s=1.-smoothstep(.05,.5,d);gl_FragColor=vec4(vec3(.62,.68,.78),s*vA*.2);}' }));
   smokePts.visible = false; smokePts.frustumCulled = false; smokePts.renderOrder = 4; hero.group.add(smokePts);
   D.revT = 9;
   D.rev = () => { D.revT = 0; smoke.length = 0; for (let i = 0; i < SM; i++) smoke.push({ d: Math.random() * 0.35, x: (Math.random() < 0.5 ? -0.13 : 0.13), v: [(Math.random() - 0.5) * 0.7, 0.15 + Math.random() * 0.5, -1.1 - Math.random() * 1.6] }); };

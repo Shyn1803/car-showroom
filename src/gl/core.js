@@ -19,8 +19,10 @@ export function createCore(canvas) {
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 1400);
+  let dirty = true;
   const core = {
-    renderer, scene, camera, width: 1, height: 1, portrait: false, dirty: true, scale: 1, maxScale: 1, hold: 0, fps: 60, ema: 16.7,
+    get dirty() { return dirty; }, set dirty(v) { dirty = v; if (v) core.wake?.(); },
+    renderer, scene, camera, width: 1, height: 1, portrait: false, scale: 1, maxScale: 1, hold: 0, fps: 60, ema: 16.7,
     invalidate() { core.dirty = true; },
   };
 
@@ -43,7 +45,7 @@ export function createCore(canvas) {
   };
 
   core.resize = () => {
-    core.width = innerWidth; core.height = innerHeight; core.portrait = core.width / core.height < 0.85;
+    core.width = canvas.clientWidth || innerWidth; core.height = canvas.clientHeight || innerHeight; core.portrait = core.width / core.height < 0.85;
     core.maxScale = Math.min(devicePixelRatio || 1, 1.5);
     core.scale = Math.min(core.scale || 1, core.maxScale);
     if (!core.booted) { core.scale = core.maxScale; core.booted = true; }
@@ -121,6 +123,7 @@ export function bakeNoise() {
 }
 export const NOISE = /* glsl */`
 uniform sampler2D tNoise;
+float sq(float x){return x*x;}
 float tnoise(vec2 p){return texture2D(tNoise,p/64.).r;}
 float tfbm(vec2 p){return texture2D(tNoise,p/64.).g;}
 float hash1(float n){return fract(sin(n*127.1)*43758.5453);}

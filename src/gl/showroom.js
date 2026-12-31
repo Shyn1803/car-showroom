@@ -26,7 +26,7 @@ export function createShowroom(core) {
 vec4 floorBase(vec3 w){
   vec3 c=vec3(.235,.238,.245)*(.92+.16*tfbm(w.xz*.6));
   vec2 f=abs(fract(w.xz/vec2(5.,5.)+.5)-.5);float a=max(fwidth(w.x),fwidth(w.z))*.2;float j=1.-smoothstep(.0025,.0025+a+.001,min(f.x,f.y));c*=1.-.3*j;
-  float e=smoothstep(30.,12.,length(vec2(w.x*.9,(w.z-372.)*1.15)));c*=.32+.68*e;
+  float e=1.-smoothstep(12.,30.,length(vec2(w.x*.9,(w.z-372.)*1.15)));c*=.32+.68*e;
   c+=vec3(1.,.42,.14)*exp(-(392.-w.z)*.5)*.16;
   float d=length(w.xz-uRing.xy),k=fwidth(d);
   c+=uRing.z*vec3(1.,.2,.09)*((1.-smoothstep(.03,.03+k*1.4,abs(d-uRing.w)))*2.4+exp(-abs(d-uRing.w)*2.1)*.42+(1.-smoothstep(uRing.w-.3,uRing.w,d))*.07);
@@ -45,7 +45,7 @@ void main(){float s=vW.x/.2,w=fwidth(s),f=abs(fract(s)-.5)*2.;float sl=mix(smoot
   // lit alcove, a low dune shape
   const sh = new THREE.Shape(); sh.moveTo(-17.5, 0.9); sh.bezierCurveTo(-13, 1.6, -11, 5.1, -6.4, 5.15); sh.bezierCurveTo(-3.6, 5.15, -2.6, 4.55, 0, 4.55); sh.bezierCurveTo(2.6, 4.55, 3.6, 5.15, 6.4, 5.15); sh.bezierCurveTo(11, 5.1, 13, 1.6, 17.5, 0.9); sh.lineTo(-17.5, 0.9);
   const alc = both(new THREE.Mesh(new THREE.ShapeGeometry(sh, 24), shaderMat(/* glsl */`
-void main(){vec2 q=vec2(abs(vW.x),vW.y);float side=exp(-pow((q.x-13.2)/3.1,2.))*1.15+exp(-pow((q.y-4.9)/.9,2.))*.55;
+void main(){vec2 q=vec2(abs(vW.x),vW.y);float side=exp(-sq((q.x-13.2)/3.1))*1.15+exp(-sq((q.y-4.9)/.9))*.55;
   vec3 c=vec3(.95,.76,.48)*(.035+.72*side*smoothstep(6.,12.,q.x)+.14*side);c*=.94+.12*sin(vW.x*14.)*step(fwidth(vW.x),.12);c*=.9+.2*tfbm(vW.xy*1.2);
   gl_FragColor=vec4(c,1.);//OUT
 }`, {}, { side: THREE.DoubleSide }))); alc.position.z = Z1 - 0.25; alc.renderOrder = 4; group.add(alc);
@@ -66,7 +66,7 @@ void main(){float y=vW.y;vec3 c=mix(vec3(.10,.26,.62),vec3(.02,.09,.32),smoothst
   c+=vec3(.9,.45,.25)*exp(-abs(y-2.6)*2.2)*.22;float m=abs(fract(vW.z/4.)-.5)*4.;c*=smoothstep(.05,.05+fwidth(vW.z)+.01,m);gl_FragColor=vec4(c,1.);//OUT
 }`, {}, { side: THREE.DoubleSide }))); m.rotation.y = Math.PI / 2; m.position.set(x, H / 2, (z0 + z1) / 2); m.renderOrder = 5; group.add(m); };
   const rawWall = (x, z0, z1) => { const m = both(new THREE.Mesh(new THREE.PlaneGeometry(z1 - z0, H), shaderMat(/* glsl */`
-void main(){vec3 c=vec3(.30,.275,.25)*(.8+.35*tfbm(vW.zy*.7))*(.95+.1*tnoise(vW.zy*18.));c*=.3+.75*exp(-pow((vW.y-3.2)/2.6,2.));vec2 f=abs(fract(vW.zy/vec2(4.4,3.55))-.5);c*=1.-.35*smoothstep(.495,.499,max(f.x,f.y));
+void main(){vec3 c=vec3(.30,.275,.25)*(.8+.35*tfbm(vW.zy*.7))*(.95+.1*tnoise(vW.zy*18.));c*=.3+.75*exp(-sq((vW.y-3.2)/2.6));vec2 f=abs(fract(vW.zy/vec2(4.4,3.55))-.5);c*=1.-.35*smoothstep(.495,.499,max(f.x,f.y));
   for(int i=0;i<6;i++){float d=length(vW.zy-vec2(367.5+float(i)*4.2,2.9));c+=vec3(1.,.93,.82)*((1.-smoothstep(.02,.05,abs(d-1.02)))*1.3+exp(-max(d-1.,0.)*2.4)*step(1.,d)*.35);c*=mix(.16,1.,smoothstep(.98,1.,d));}
   gl_FragColor=vec4(c,1.);//OUT
 }`, {}, { side: THREE.DoubleSide }))); m.rotation.y = Math.PI / 2; m.position.set(x, H / 2, (z0 + z1) / 2); m.renderOrder = 5; group.add(m); };
@@ -111,7 +111,7 @@ void main(){float d=length(vW.xz-vec2(0.,370.)),k=fwidth(d);float sh=1.-smoothst
     },
     openCar(id) {
       const c = id ? cars.find((k) => k.id === id) : null;
-      if (c && S.k > 0.02) S.blend = { p: S.lp.clone(), l: S.ll.clone(), t: 0 };
+      if (c && S.k > 0.02 && !S.reduced) S.blend = { p: S.lp.clone(), l: S.ll.clone(), t: 0 };
       if (c) S.cur = c; S.open = c;
       if (c) { S.orbit.az = S.orbit.taz = c.s.cam; S.orbit.el = S.orbit.tel = c.s.el ?? 17; S.orbit.vaz = 0; }
       core.dirty = true;
@@ -139,7 +139,7 @@ void main(){float d=length(vW.xz-vec2(0.,370.)),k=fwidth(d);float sh=1.-smoothst
       if (Math.abs(S.yaw - y0) + Math.abs(S.pitch - p0) > 2e-3) live = true;
       // glide between the hall and a car; switching car to car blends the target too
       if (S.blend) { S.blend.t += dt / 1.15; live = true; if (S.blend.t >= 1) S.blend = null; }
-      const target = S.open ? 1 : 0, k0 = S.kt ?? 0; S.kt = clamp(k0 + Math.sign(target - k0) * dt / 1.25);
+      const target = S.open ? 1 : 0, k0 = S.kt ?? 0; S.kt = S.reduced ? target : clamp(k0 + Math.sign(target - k0) * dt / 1.25);
       if (Math.abs(target - S.kt) < 1e-4) S.kt = target; const t = S.kt; S.k = t < 0.5 ? 16 * t ** 5 : 1 - (-2 * t + 2) ** 5 / 2;
       if (S.kt !== k0) live = true;
       const o = S.orbit; if (!S.dragging) { o.taz += o.vaz * dt * 18; o.vaz *= Math.exp(-dt * 4); } const oa = o.az, oe = o.el; o.az = damp(o.az, o.taz, 7, dt); o.el = damp(o.el, o.tel, 7, dt); if (Math.abs(o.az - oa) + Math.abs(o.el - oe) > 2e-3) live = true;
