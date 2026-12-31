@@ -96,7 +96,7 @@ void main(){
   gl_FragColor=vec4(c,1.);//OUT
 }`, { uW: wide, uB: bright }, { side: THREE.DoubleSide })));
   tube.frustumCulled = false; tube.renderOrder = 4; scene.add(tube);
-  const cap = both(new THREE.Mesh(new THREE.PlaneGeometry(13, 7), new THREE.MeshBasicMaterial({ color: 0x1b1d20 }))); cap.position.set(0, 3.2, T0 + 0.05); scene.add(cap);
+  const cap = both(new THREE.Mesh(new THREE.PlaneGeometry(13, 7), new THREE.MeshBasicMaterial({ color: 0x050507 }))); cap.position.set(0, 3.2, T0 + 0.05); scene.add(cap);
 
   // ---------------------------------------------------------------- sky, sea
   const outside = new THREE.Group(); scene.add(outside);
@@ -202,7 +202,7 @@ vec4 floorBase(vec3 w){
 
   const from = { position: new THREE.Vector3(), look: new THREE.Vector3() };
   const D2 = {
-    get hero() { return hero; }, index: -1, floor, outside, building, tube, portal,
+    get hero() { return hero; }, get fuming() { return smokePts.visible || flames.some((f) => f.visible); }, index: -1, floor, outside, building, tube, portal,
     setHero(i) {
       D.index = i; hero = slider.slots[i].car; sample = paths[i]; pipes = CARS[i].rig.pipes; lastZ = null; hero.group.add(fx); flames.forEach((f, k) => f.position.set(...pipes[k])); smoke.length = 0; D.revT = 9;
       // the car that just arrived is not already standing in one of the other bays
@@ -254,7 +254,7 @@ vec4 floorBase(vec3 w){
       }
       if (D.revT < 0.6 && !D.calm) { const s = 0.006 * (1 - D.revT / 0.6); cam.position.x += (Math.random() - 0.5) * s; cam.position.y += (Math.random() - 0.5) * s; }
     },
-    setVisible(v) { D.active = v; floor.visible = v; if (!v) { tube.visible = cap.visible = outside.visible = building.visible = false; D.parked.forEach((c) => { c.group.visible = false; }); tunnel.uTun.value = 0; } },
+    setVisible(v) { D.active = v; floor.visible = v; if (!v) { D.revT = 9; smokePts.visible = false; flames.forEach((f) => { f.visible = false; }); tube.visible = cap.visible = outside.visible = building.visible = false; D.parked.forEach((c) => { c.group.visible = false; }); tunnel.uTun.value = 0; } },
   };
   Object.defineProperties(D, Object.getOwnPropertyDescriptors(D2));
   D.parkShade = bays.map((b) => ({ x: b * 3.4, z: 334, yaw: 0, s: 1 }));

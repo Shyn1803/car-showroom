@@ -1,6 +1,7 @@
 // node regress.mjs <distDir>: one check per defect found in review
 import { chromium } from 'playwright-core';
 import path from 'path';
+import sharp from 'sharp';
 import { serve } from './server.mjs';
 
 const s = await serve(path.resolve(process.argv[2])), url = `http://127.0.0.1:${s.port}/index.html`;
@@ -48,13 +49,26 @@ const desktop = async () => {
   await p.mouse.move(800, 400); await p.mouse.down(); await p.mouse.move(700, 400, { steps: 4 }); await p.mouse.up(); const v = Math.abs((await st(p)).spin); await W(p, 2600); const k1 = await p.evaluate(() => __app.stats().ticks); await W(p, 500); const k2 = await p.evaluate(() => __app.stats().ticks); ok('flick spins, then sleeps', v > 0 && k1 === k2, [v, k1, k2]);
   await p.context().close();
 };
+const trip = async () => {
+  const p = await open(); await p.evaluate(() => { __app.goto(0); __app.slide(4, true); });
+  // the exhaust does not follow the car back to the first screen
+  await p.evaluate(() => __app.goto(0.64)); await W(p, 300); await p.click('.revbtn'); await W(p, 150); const on = (await st(p)).fuming; await p.evaluate(() => __app.goto(0)); await W(p, 200); ok('no smoke left on the first screen', on && !(await st(p)).fuming, [on, (await st(p)).fuming]);
+  // scrolling away during a gear change: the change ends first, then the car leaves
+  await p.evaluate(() => __app.slide(2)); await W(p, 150); await p.evaluate(() => scrollTo(0, 1500)); await W(p, 120); let q = await st(p); const held = q.busy && q.act === 'slider'; await W(p, 2400); q = await st(p); ok('gear change is finished before the car leaves', held && !q.busy && q.act === 'drive' && q.hero === 'amg-gt' && q.p === q.target, [held, q]);
+  // resizing while the car leaves keeps the name on the wall in place
+  await p.evaluate(() => __app.goto(0.02)); await W(p, 200); await p.setViewportSize({ width: 700, height: 900 }); await W(p, 500); q = await st(p); ok('name keeps its place after a resize', Math.abs(q.letter - 1) < 1e-6 && q.act === 'drive', q.letter); await p.setViewportSize({ width: 1280, height: 720 }); await W(p, 400);
+  // the room fades out before it is taken away: look at the far end of the tunnel, just before and after
+  await p.evaluate(() => { __app.goto(0); __app.slide(3, true); }); const grab = async (v) => { await p.evaluate((v) => __app.goto(v), v); await W(p, 500); return (await sharp(await p.screenshot({ clip: { x: 1180, y: 120, width: 70, height: 90 } })).stats()).channels.slice(0, 3).map((c) => c.mean); };
+  const a = await grab(0.1494), b2 = await grab(0.1503); let worst = 0; for (let i = 0; i < a.length; i++) worst = Math.max(worst, Math.abs(a[i] - b2[i])); ok('the room does not pop out of the picture', worst < 8, [a, b2]);
+  await p.context().close();
+};
 const others = async () => {
   let p = await open({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }); await p.evaluate(() => __app.goto(0.1)); await W(p, 400); const m = (await st(p)).sy; await p.evaluate(() => __app.goto(0)); await W(p, 400); ok('portrait offset cleared in the slider', m > 0.1 && (await st(p)).sy === 0, [m, (await st(p)).sy]); await p.context().close();
   p = await open({ viewport: { width: 390, height: 500 }, isMobile: true, hasTouch: true }); await p.evaluate(() => __app.goto(1)); await W(p, 500); await p.evaluate(() => __app.open('ferrari-sf90')); await W(p, 1500); await p.keyboard.press('Escape'); await W(p, 1600); const lab = await p.evaluate(() => { const e = document.activeElement, r = e.getBoundingClientRect(), h = document.querySelector('.pick h2').getBoundingClientRect(); return [e.innerText, e.style.opacity, e.tabIndex, r.bottom <= h.top + 14 || r.top >= h.bottom]; }); ok('focused label stays visible, clear of the headline', /Ferrari/.test(lab[0]) && lab[1] === '1' && lab[2] === 0 && lab[3], lab); await p.context().close();
   p = await open({ reducedMotion: 'reduce' }, '#xe/audi-r8'); ok('deep link focuses Back', await focus(p) === 'back', await focus(p)); await p.keyboard.press('Escape'); await W(p, 200); await p.evaluate(() => __app.open('bmw-m4')); await W(p, 120); ok('reduced motion: no camera flight', (await st(p)).glide === 1, await st(p)); await p.context().close();
   p = await open({}, '?p=abc&dpr=abc'); let q = await st(p); ok('bad parameters ignored', q.p === 0 && (await p.evaluate(() => __app.stats().dpr)) > 0.5, q); await p.context().close();
 };
-await Promise.all([desktop(), others()]);
+await Promise.all([desktop(), others(), trip()]);
 {
   const b2 = await chromium.launch({ channel: 'chrome', headless: true, args: ['--disable-gpu', '--disable-3d-apis'] }), p = await b2.newPage(); await p.goto(url); await W(p, 900);
   const r = await p.evaluate(() => ({ msg: document.querySelector('#plain .msg')?.textContent, n: document.querySelectorAll('#plain section').length, scrolls: document.documentElement.scrollHeight > innerHeight, cover: !!document.querySelector('#loader') })); ok('no WebGL: readable page', r.msg?.includes('WebGL') && r.n === 16 && r.scrolls && !r.cover, r); await p.screenshot({ path: path.join(process.env.SHOT || '.', 'nogl.png') }).catch(() => {}); await b2.close();

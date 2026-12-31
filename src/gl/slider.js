@@ -104,9 +104,9 @@ vec4 floorBase(vec3 w){
     const r = ROOMS[i], a = { value: new THREE.Color(r.word[0]) }, b = { value: new THREE.Color(r.word[1]) };
     const mat = new THREE.MeshStandardMaterial({ metalness: 0.35, roughness: 0.32, envMapIntensity: 0.85 });
     mat.onBeforeCompile = (s) => {
-      s.uniforms.uA = a; s.uniforms.uB = b;
+      s.uniforms.uA = a; s.uniforms.uB = b; s.uniforms.uLit = u.uLit;
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vL;varying float vF;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvL=position.xy;vF=step(.5,normal.z);');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uA,uB;varying vec2 vL;varying float vF;').replace('#include <color_fragment>', 'float st=fract(sin(floor(vL.x*46.)*91.7)*4375.5);float vg=smoothstep(-.05,1.02,vL.y+st*.16-.08);diffuseColor.rgb=mix(uB,uA,vg)*mix(1.5,1.,vF);').replace('#include <opaque_fragment>', 'outgoingLight+=diffuseColor.rgb*.22;\n#include <opaque_fragment>');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uA,uB;uniform float uLit;varying vec2 vL;varying float vF;').replace('#include <color_fragment>', 'float st=fract(sin(floor(vL.x*46.)*91.7)*4375.5);float vg=smoothstep(-.05,1.02,vL.y+st*.16-.08);diffuseColor.rgb=mix(uB,uA,vg)*mix(1.5,1.,vF);').replace('#include <opaque_fragment>', 'outgoingLight=(outgoingLight+diffuseColor.rgb*.22)*uLit;\n#include <opaque_fragment>');
     };
     mat.customProgramCacheKey = () => 'word';
     const letters = []; w.traverse((o) => { if (o.isMesh) { o.material = mat; both(o); letters.push(o); } });

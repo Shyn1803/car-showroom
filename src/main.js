@@ -50,21 +50,22 @@ function apply() {
 // Every visual is a function of p plus a few damped values, so scrubbing backwards is always exact.
 function step(dt) {
   let live = false;
-  const q = clamp(target), p0 = p; p = reduced ? q : p + (q - p) * (1 - Math.exp(-dt * 5.2)); if (Math.abs(q - p) < 1.2e-5) p = q; if (p !== p0) live = true;
+  // scrolling away in the middle of a gear change: the change hurries up, then the car sets off
+  const wait = slider.busy && p < START && target >= START, q = wait ? START * 0.9 : clamp(target), p0 = p; p = reduced ? q : p + (q - p) * (1 - Math.exp(-dt * 5.2)); if (Math.abs(q - p) < 1.2e-5) p = q; if (p !== p0) live = true;
   const inSlider = p < START, inHall = p > HALL, room = p < GONE;
   if (inSlider !== wasSlider) {
     wasSlider = inSlider; drive.setVisible(!inSlider); if (inSlider) slider.rest(); live = true;
   }
   if (!inSlider && drive.index !== slider.index) drive.setHero(slider.index); // the car on show is the car that drives
   if (!room && slider.busy) slider.show(slider.index); // nobody can see the rest of the gear change any more
-  slider.group.visible = room; if (slider.update(dt)) live = true;
+  slider.group.visible = room; if (slider.update(wait ? dt * 2.5 : dt)) live = true;
   const act0 = act; act = inSlider ? 'slider' : hall.open ? 'car' : inHall ? 'hall' : 'drive'; ui.act(act); if (act0 === 'drive' && act !== 'drive') sound.rest();
   ui.room(p < 0.03); keep = ui.tick(dt);
   if (inSlider) {
     slider.pose(cam); cam.top = 0; slider.lit.value = 1; slider.shadows(); core.scene.environment = slider.env().texture; core.scene.environmentIntensity = 1; hall.group.visible = false;
   } else {
     if (drive.update(p, dt)) live = true;
-    const inside = p > 0.925; hall.group.visible = inside; drive.pose(p, cam, slider.pose); if (room) { slider.lit.value = 1 - 0.85 * smooth(0.05, 0.13, p); slider.shadows(); } if (hall.update(dt, inHall)) live = true;
+    const inside = p > 0.925; hall.group.visible = inside; drive.pose(p, cam, slider.pose); if (room) { slider.lit.value = 1 - smooth(0.05, 0.145, p); slider.shadows(); } if (hall.update(dt, inHall)) live = true;
     if (inside) { hall.pose(cam); hall.near(p > 0.965 && cam.position.z > 350.5); }
     const night = p > 0.79, away = smooth(0.026, 0.044, p); core.scene.environment = (p > 0.955 ? env.hall : night ? env.dusk : mixEnv(slider.env(), env.tunnel, away)).texture;
     core.scene.environmentIntensity = p > 0.955 ? 0.25 + 0.8 * smooth(0.955, 0.975, p) : night ? 0.3 + 0.7 * smooth(0.79, 0.82, p) - 0.75 * smooth(0.94, 0.955, p) : 1 + 0.25 * away - 0.9 * smooth(0.77, 0.79, p);
@@ -148,7 +149,7 @@ function bind() {
     // A phone hiding its address bar changes the window, not the canvas (100lvh): nothing to rebuild, and touching the scroll would fight the finger.
     if (cv.clientWidth === core.width && cv.clientHeight === core.height) { ui.measure(); core.dirty = true; return; }
     resizing ??= target; clearTimeout(rz); // the track is measured in vh: keep the place in the drive, not the pixel offset
-    rz = setTimeout(() => { core.resize(); ui.measure(); slider.layout(); if (act === 'slider') { slider.show(slider.index); ui.shift(slider.index, true); } target = resizing; scrollTo(0, toS(target) * range()); resizing = null; core.dirty = true; }, 60);
+    rz = setTimeout(() => { core.resize(); ui.measure(); slider.layout(); if (p < GONE) { slider.show(slider.index); ui.shift(slider.index, true); } target = resizing; scrollTo(0, toS(target) * range()); resizing = null; core.dirty = true; }, 60);
   });
   document.addEventListener('visibilitychange', () => { sound.mute(document.hidden); if (document.hidden) halt(); else resume(); });
   cv.addEventListener('pointerdown', (e) => { if (e.button) return; drag = { x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, moved: 0 }; cv.setPointerCapture(e.pointerId); hall.dragging = act === 'hall' || act === 'car'; });
@@ -169,7 +170,7 @@ function bind() {
   cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); halt(); }); cv.addEventListener('webglcontextrestored', () => location.reload());
 }
 window.__app = {
-  goto: jump, slide: (i, now) => { if (now) { slider.show(i); ui.shift(i, true); ui.slide(i, false); ui.tone(slider.tone()); } else change(i); }, open, state: () => ({ act, p, target, slide: slider?.index, hero: slider?.hero.car.id ?? null, z: slider?.hero.car.group.position.z, eye: core?.camera.position.toArray(), seen: slider?.hero.car.group.position.clone().setY(0.6).project(core.camera).toArray(), busy: slider?.busy, open: hall?.open?.id ?? null, sy: cam.sy, glide: hall?.k, spin: hall?.orbit.vaz, sounding: sound.level, running, revving: (drive?.revT ?? 9) < 1.6 }),
+  goto: jump, slide: (i, now) => { if (now) { slider.show(i); ui.shift(i, true); ui.slide(i, false); ui.tone(slider.tone()); } else change(i); }, open, state: () => ({ act, p, target, slide: slider?.index, hero: slider?.hero.car.id ?? null, z: slider?.hero.car.group.position.z, eye: core?.camera.position.toArray(), seen: slider?.hero.car.group.position.clone().setY(0.6).project(core.camera).toArray(), busy: slider?.busy, open: hall?.open?.id ?? null, sy: cam.sy, glide: hall?.k, spin: hall?.orbit.vaz, sounding: sound.level, running, revving: (drive?.revT ?? 9) < 1.6, fuming: !!drive?.fuming, letter: slider?.hero.letters[0].position.y / slider?.hero.base }),
   stats: () => ({ calls: core.renderer.info.render.calls, triangles: core.renderer.info.render.triangles, dpr: +core.scale.toFixed(2), cal: core.cal, fps: Math.round(core.fps), frames: core.frames, ticks, programs: core.renderer.info.programs.length, textures: core.renderer.info.memory.textures }), setDpr: (n) => core.setScale(n), draw: () => { core.dirty = true; },
   // GPU cost of the current view in ms: draw it n times, then force the queue to finish. `skip` leaves out the mirror pass or named groups.
   bench: (n = 24, skip = '') => {

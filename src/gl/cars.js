@@ -98,7 +98,7 @@ export class Car {
         m.onBeforeCompile = (s) => {
           s.uniforms.uRev = this.reveal;
           s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;').replace('#include <project_vertex>', '#include <project_vertex>\nvWP=(modelMatrix*vec4(transformed,1.)).xyz;');
-          s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uRev;varying vec3 vWP;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n{totalEmissiveRadiance*=.35+3.4*dot(totalEmissiveRadiance,vec3(.16));float c=.5+floor((abs(vWP.x)-.5)/.125)*.125;float k=.5+uRev*.62;totalEmissiveRadiance*=mix(.05,1.,1.-smoothstep(k-.09,k,c));}');
+          s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uRev;varying vec3 vWP;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n{totalEmissiveRadiance*=.35+3.4*dot(totalEmissiveRadiance,vec3(.16));float c=.5+floor((abs(vWP.x)-.5)/.125)*.125;float k=.5+uRev*.62;totalEmissiveRadiance*=mix(.05,1.,max(step(.999,uRev),1.-smoothstep(k-.09,k,c)));}');
         };
         m.customProgramCacheKey = () => 'lamp';
       }
