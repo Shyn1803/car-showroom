@@ -1,0 +1,115 @@
+import * as THREE from 'three';
+import { CARS, CHAPTERS, CREDITS } from './data.js';
+import { eur, getLang, num, pick, t } from './i18n.js';
+import { clamp } from './gl/core.js';
+
+const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const root = document.documentElement;
+const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+const dec = (v) => v.toLocaleString(getLang() === 'vi' ? 'de-DE' : 'en-US', { minimumFractionDigits: 1 });
+
+export function createUI(on) {
+  const ui = { car: 5 };
+  // ------------------------------------------------ gear gate: the dot has to travel through neutral like a real lever
+  const GX = [30, 62, 94], TOP = 20, MID = 56, BOT = 92, pos = (i) => [GX[i >> 1], i % 2 ? BOT : TOP];
+  $('#gate').innerHTML = `<svg viewBox="0 0 124 112" aria-hidden="true"><path d="${GX.map((x) => `M${x} ${TOP + 11}V${BOT - 11}`).join('')}M${GX[0]} ${MID}H${GX[2]}"/><circle r="11.5"/></svg>${CARS.map((c, i) => `<button style="left:${pos(i)[0]}px;top:${pos(i)[1]}px" data-i="${i}"><span>${i + 1}</span></button>`).join('')}`;
+  const dot = $('#gate circle'), gears = $$('#gate button'); let dx = pos(5)[0], dy = pos(5)[1], route = null;
+  const put = () => dot.setAttribute('transform', `translate(${dx.toFixed(2)} ${dy.toFixed(2)})`); put();
+  gears.forEach((b) => b.addEventListener('click', () => on.gear(+b.dataset.i)));
+  ui.shift = (i, instant) => {
+    const [x, y] = pos(i); gears.forEach((b) => b.setAttribute('aria-current', 'false'));
+    if (instant) { dx = x; dy = y; route = null; put(); gears[i].setAttribute('aria-current', 'true'); return; }
+    const pts = [[dx, dy]]; if (Math.abs(x - dx) > 0.5) { if (Math.abs(dy - MID) > 0.5) pts.push([dx, MID]); pts.push([x, MID]); } pts.push([x, y]);
+    const len = pts.slice(1).map((p, k) => Math.hypot(p[0] - pts[k][0], p[1] - pts[k][1])); route = { pts, len, total: len.reduce((a, b) => a + b, 0) || 1, t: 0, i };
+  };
+  ui.tick = (dt) => {
+    if (!route) return; route.t = Math.min(1, route.t + dt / 0.44); const q = route.t, e = q < 0.5 ? 4 * q * q * q : 1 - (-2 * q + 2) ** 3 / 2; let d = e * route.total, k = 0;
+    while (k < route.len.length - 1 && d > route.len[k]) d -= route.len[k++];
+    const f = route.len[k] ? Math.min(1, d / route.len[k]) : 1, a = route.pts[k], b = route.pts[k + 1]; dx = a[0] + (b[0] - a[0]) * f; dy = a[1] + (b[1] - a[1]) * f; put();
+    if (route.t >= 1) { gears[route.i].setAttribute('aria-current', 'true'); route = null; }
+  };
+
+  // ------------------------------------------------ speedometer
+  const arc = (a, r) => [60 + Math.sin(a * Math.PI / 180) * r, 60 - Math.cos(a * Math.PI / 180) * r]; let g = '';
+  for (let i = 0; i <= 40; i++) { const a = -120 + i * 6, big = i % 5 === 0, [x, y] = arc(a, big ? 47 : 50), [X, Y] = arc(a, 54), hot = i >= 32; g += `<path d="M${x} ${y}L${X} ${Y}" stroke="${hot ? '#ff3b1f' : 'currentColor'}" stroke-width="${big ? 1.8 : 0.9}"/>`; if (big) { const [tx, ty] = arc(a, 39.5); g += `<text x="${tx}" y="${ty}">${i / 5}</text>`; } }
+  $('#gauge').innerHTML = `<svg viewBox="0 0 120 120">${g}<g id="needle"><path d="M60 68V17" stroke="#ff3b1f" stroke-width="1.9"/></g><circle cx="60" cy="60" r="3.6" fill="currentColor"/><text class="v" x="60" y="87">0</text><text class="u" x="60" y="99">km/h</text></svg>`;
+  const needle = $('#needle'), val = $('#gauge .v'); let shown = -1;
+  $('#gauge').addEventListener('click', (e) => { const r = e.currentTarget.getBoundingClientRect(), a = e.detail === 0 ? 0 : Math.atan2(e.clientX - r.left - r.width / 2, -(e.clientY - r.top - r.height / 2)) * 180 / Math.PI; on.seek(clamp((a + 120) / 240)); });
+  ui.gauge = (p) => { needle.style.transform = `rotate(${(-120 + p * 240).toFixed(2)}deg)`; const v = Math.round(p * 420); if (v !== shown) { shown = v; val.textContent = v; } };
+
+  // ------------------------------------------------ chapters
+  const line = (s, i, tag = 'span') => `<span class="ln"><${tag} style="--i:${i}">${esc(s)}</${tag}></span>`;
+  const chapters = $('#chapters'); let els = [];
+  const build = () => {
+    chapters.innerHTML = CHAPTERS.map((c) => {
+      const T = pick(c.title); let i = T.length;
+      return `<section class="ch${c.wide ? ' wide' : ''}"><h2>${T.map((l, k) => line(l, k)).join('')}</h2><p>${line(pick(c.body), i++)}</p>${c.stats ? `<div class="stats">${c.stats.map((s, k) => `<div class="st${s.at && k === c.stats.length - 1 ? ' last' : ''}">${line(pick(s.v), s.at ? 0 : i, 'b')}${line(pick(s.l), s.at ? 1 : i++)}</div>`).join('')}</div>` : ''}${c.rev ? `<button class="revbtn"><span class="pedal" aria-hidden="true"><i></i><i></i><i></i><i></i></span>${esc(t('rev'))}</button>` : ''}</section>`;
+    }).join('');
+    els = $$('.ch', chapters).map((el, k) => ({ el, c: CHAPTERS[k], st: $$('.st', el), on: null }));
+    const r = $('.revbtn'); r?.addEventListener('click', () => { r.classList.add('go'); setTimeout(() => r.classList.remove('go'), 420); on.rev(); });
+  };
+  const scrim = $('#scrim');
+  ui.chapters = (p) => {
+    let any = false;
+    for (const x of els) {
+      const v = p >= x.c.at[0] && p <= x.c.at[1], s = v ? 1 : p > x.c.at[1] ? 2 : 0; any ||= v;
+      if (s !== x.on) { x.on = s; x.el.classList.toggle('on', s === 1); x.el.classList.toggle('gone', s === 2); x.el.inert = s !== 1; }
+      if (x.st.length) x.st.forEach((e, k) => { const q = v && p >= (x.c.stats[k].at ?? 0); if (q !== e._in) { e._in = q; e.classList.toggle('in', q); } });
+    }
+    scrim.classList.toggle('on', any);
+  };
+
+  // ------------------------------------------------ slider texts
+  ui.slide = (i, animate = true) => {
+    ui.car = i; const c = CARS[i]; $('#s-name').textContent = c.short; $('#s-tag').textContent = pick(c.tag);
+    const S = [[num(c.hp), t('hp'), t('power')], [dec(c.sprint), 's', t('sprint')], [num(c.vmax), 'km/h', t('vmax')], [num(c.nm), 'Nm', t('torque')]];
+    $('#s-stats').innerHTML = S.map(([v, u, l]) => `<div><dt>${l}</dt><dd>${v}<small>${u}</small></dd></div>`).join('');
+    if (animate) for (const [k, el] of [$('#s-name'), $('#s-tag'), ...$('#s-stats').children].entries()) { el.classList.remove('swap'); void el.offsetWidth; el.style.animationDelay = `${180 + k * 55}ms`; el.classList.add('swap'); }
+  };
+
+  // ------------------------------------------------ showroom labels: projected, clamped to the edges, never overlapping
+  const box = $('#labels'), v = new THREE.Vector3(); let labels = [];
+  ui.labels = (cars) => {
+    box.innerHTML = ''; labels = cars.map((c) => { const d = CARS.find((k) => k.id === c.id), b = document.createElement('button'); b.innerHTML = `<b>${esc(d.name)}</b><span></span>`; b.addEventListener('click', () => on.open(c.id)); b.addEventListener('pointerenter', () => on.hover(c.id)); b.addEventListener('focus', () => on.hover(c.id)); if (c.s.below) b.classList.add('main'); box.append(b); return { c, b, d, w: 0, cls: '' }; });
+    texts();
+  };
+  const texts = () => labels.forEach((l) => { $('span', l.b).textContent = eur(l.d.price); l.w = l.b.offsetWidth || 150; });
+  ui.project = (core, hover) => {
+    const W = core.width, H = core.height, m = 14, used = [];
+    const list = labels.map((l) => { v.copy(l.c.anchor); const dist = v.distanceTo(core.camera.position); v.project(core.camera); return { l, x: (v.x * 0.5 + 0.5) * W, y: (-v.y * 0.5 + 0.5) * H, back: v.z > 1, dist, pr: (l.c.s.below ? 0 : 1) + (l.c.id === hover ? -2 : 0) }; }).sort((a, b) => a.pr - b.pr || a.dist - b.dist);
+    for (const o of list) {
+      const { l } = o; if (!l.w) l.w = l.b.offsetWidth; const half = l.w / 2; let x = o.x, y = o.y, cls = '';
+      if (o.back) x = W - x < W / 2 ? W + 999 : -999;
+      if (x < half * 0.55) { x = m + half; cls = 'edge el'; } else if (x > W - half * 0.55) { x = W - m - half; cls = 'edge er'; } else x = clamp(x, m + half, W - m - half);
+      const below = l.c.s.below && !cls, h = cls ? 30 : l.c.s.below || l.c.id === hover ? 72 : 54; y = cls ? clamp(y, H * 0.36, H * 0.52) : y; let top = below ? y : y - h; top = clamp(top, 60, H - 60);
+      const hit = used.some((r) => Math.abs(r.x - x) < (r.w + l.w) / 2 + 10 && Math.abs(r.y + r.h / 2 - top - h / 2) < (r.h + h) / 2 - 22); if (!hit) used.push({ x, y: top, w: l.w, h });
+      if (l.c.id === hover) cls += ' hot'; if (cls !== l.cls) { l.b.classList.remove('edge', 'el', 'er', 'hot'); cls.split(' ').filter(Boolean).forEach((k) => l.b.classList.add(k)); l.cls = cls; }
+      l.b.style.opacity = hit ? 0 : 1; l.b.style.pointerEvents = hit ? 'none' : ''; l.b.style.transform = `translate3d(${(x - half).toFixed(1)}px,${top.toFixed(1)}px,0)`;
+    }
+  };
+
+  // ------------------------------------------------ spec sheet
+  ui.sheet = (id) => {
+    ui.sheetId = id; const el = $('#sheet'); if (!id) return; const c = CARS.find((k) => k.id === id); let i = 3;
+    const rows = [[t('year'), c.year], [t('km'), `${num(c.km)} km`], [t('power'), `${num(c.hp)} ${t('hp')}`], [t('sprint'), `${dec(c.sprint)} s`], [t('vmax'), `${num(c.vmax)} km/h`], [t('torque'), `${num(c.nm)} Nm`], [t('engine'), pick(c.engine)], [t('gearbox'), pick(c.gearbox)], [t('colour'), pick(c.colour)]];
+    el.innerHTML = `<button id="back" style="--i:0"><svg viewBox="0 0 24 12"><path d="M7 1 1.5 6 7 11M2 6h22"/></svg>${esc(t('back'))}</button><h2 style="--i:1">${esc(c.name)}</h2><p class="eur" style="--i:2">${eur(c.price)}</p>${rows.map(([a, b]) => `<div class="row" style="--i:${i++}"><span>${esc(a)}</span><b>${esc(b)}</b></div>`).join('')}<p class="note" style="--i:${i}">${esc(t('example'))}</p>`;
+    $('#back').addEventListener('click', () => on.open(null));
+  };
+
+  ui.act = (a) => { if (root.dataset.act !== a) { root.dataset.act = a; $('#slider').inert = a !== 'slider'; } };
+  ui.tone = (v) => { root.dataset.tone = v; };
+  ui.veil = (o) => { $('#veil').style.opacity = o; };
+  ui.lang = () => {
+    root.lang = getLang(); $$('[data-t]').forEach((e) => { e.textContent = t(e.dataset.t); }); $$('[data-aria]').forEach((e) => e.setAttribute('aria-label', t(e.dataset.aria))); $('#lng').setAttribute('aria-label', t('otherLabel'));
+    gears.forEach((b, i) => b.setAttribute('aria-label', `${t('gear')} ${i + 1}: ${CARS[i].name}`)); build(); ui.slide(ui.car, false); if (labels.length) texts(); if (ui.sheetId) ui.sheet(ui.sheetId);
+  };
+  $('#credits ul').innerHTML = CREDITS.map(([a, b, l, u]) => `<li><a href="${u}" target="_blank" rel="noopener">${esc(a)}</a><small>${esc(b)}, ${esc(l)}</small></li>`).join('');
+  $('#prev').addEventListener('click', () => on.step(-1)); $('#next').addEventListener('click', () => on.step(1)); $('#hprev').addEventListener('click', () => on.car(-1)); $('#hnext').addEventListener('click', () => on.car(1));
+  $('#lng').addEventListener('click', on.lang); $('#snd').addEventListener('click', () => $('#snd').setAttribute('aria-pressed', on.sound())); $('#again').addEventListener('click', on.again); $('#cred').addEventListener('click', () => $('#credits').showModal()); $('[data-home]').addEventListener('click', (e) => { e.preventDefault(); on.again(); });
+  const loader = $('#loader'), outp = $('output', loader); let pc = 0;
+  ui.load = (f) => { pc = Math.max(pc, f); loader.style.setProperty('--p', pc); outp.textContent = Math.round(pc * 100); };
+  ui.ready = () => loader.classList.add('done');
+  ui.fail = (m) => { outp.remove(); loader.insertAdjacentHTML('beforeend', `<p class="msg">${esc(m)}</p>`); };
+  ui.lang();
+  return ui;
+}

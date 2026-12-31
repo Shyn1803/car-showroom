@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="vi" data-act="slider" data-tone="dark-bg">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ĐỈNH | Showroom siêu xe 3D</title>
+<meta name="description" content="Showroom siêu xe dựng 3D thời gian thực: sang số để đổi xe, cuộn để lái, rồi chọn một chiếc trong phòng trưng bày.">
+<meta name="theme-color" content="#050506">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23050506'/%3E%3Cg fill='none' stroke-width='2.4'%3E%3Cpath d='M12 9l4-4 4 4' stroke='%23ff5a1f'/%3E%3Cpath d='M5 27 16 11l11 16M10 27l6-9 6 9' stroke='%23fff'/%3E%3C/g%3E%3C/svg%3E">
+</head>
+<body>
+<canvas id="gl" aria-hidden="true"></canvas>
+<div id="veil"></div>
+<div id="scrim"></div>
+<div id="track"></div>
+
+<header id="top">
+  <a class="brand" href="#" data-home aria-label="ĐỈNH"><svg viewBox="0 0 32 26" aria-hidden="true"><path class="s" d="m12.2 5.6 3.8-3.8 3.8 3.8"/><path d="M4 25 16 8.4 28 25M8.4 25 16 14.6 23.6 25M12.8 25 16 20.8l3.2 4.2"/></svg><b>ĐỈNH</b></a>
+  <p data-t="fan"></p>
+  <div class="tools">
+    <button id="snd" aria-pressed="false"><span data-t="sound"></span><i class="eq" aria-hidden="true"><u></u><u></u><u></u><u></u></i></button>
+    <button id="lng" data-t="other"></button>
+  </div>
+</header>
+
+<main>
+  <section id="slider" aria-roledescription="carousel">
+    <button class="chev l" id="prev" data-aria="prev"><svg viewBox="0 0 16 40"><path d="M14 2 3 20l11 18"/></svg></button>
+    <button class="chev r" id="next" data-aria="next"><svg viewBox="0 0 16 40"><path d="m2 2 11 18L2 38"/></svg></button>
+    <div class="who"><p class="hint" data-t="scroll"></p><h1 id="s-name"></h1><p id="s-tag"></p></div>
+    <div id="gate"></div>
+    <dl id="s-stats"></dl>
+  </section>
+  <div id="chapters"></div>
+  <button id="gauge" data-aria="gauge"></button>
+  <section id="hall">
+    <div class="pick"><h2 data-t="pick"></h2><p data-t="pickBody"></p><p class="mini"><button id="again"><span data-t="again"></span></button><button id="cred"><span data-t="credits"></span></button></p></div>
+    <div id="labels"></div>
+    <article id="sheet" aria-live="polite"></article>
+    <div class="step"><button class="chev" id="hprev" data-aria="prev"><svg viewBox="0 0 16 40"><path d="M14 2 3 20l11 18"/></svg></button><button class="chev" id="hnext" data-aria="next"><svg viewBox="0 0 16 40"><path d="m2 2 11 18L2 38"/></svg></button></div>
+  </section>
+</main>
+
+<dialog id="credits"><h2 data-t="credits"></h2><ul></ul><form method="dialog"><button data-t="close"></button></form></dialog>
+<div id="loader"><svg viewBox="0 0 32 26" aria-hidden="true"><path pathLength="1" class="s" d="m12.2 5.6 3.8-3.8 3.8 3.8"/><path pathLength="1" d="M4 25 16 8.4 28 25"/><path pathLength="1" d="M8.4 25 16 14.6 23.6 25"/><path pathLength="1" d="M12.8 25 16 20.8l3.2 4.2"/></svg><output>0</output></div>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>

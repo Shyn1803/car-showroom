@@ -1,0 +1,144 @@
+import '@fontsource-variable/archivo/wdth.css';
+import '@fontsource/be-vietnam-pro/400.css';
+import '@fontsource/be-vietnam-pro/500.css';
+import '@fontsource/be-vietnam-pro/600.css';
+import './styles.css';
+import * as THREE from 'three';
+import { buildEnvironments, clamp, createCore, smooth } from './gl/core.js';
+import { loadAssets } from './gl/cars.js';
+import { createSlider } from './gl/slider.js';
+import { createDrive, drawRoof } from './gl/drive.js';
+import { createShowroom, ORDER } from './gl/showroom.js';
+import { createUI } from './ui.js';
+import { getLang, setLang, t } from './i18n.js';
+import { sound } from './audio.js';
+
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches, query = new URLSearchParams(location.search);
+history.scrollRestoration = 'manual';
+let core, slider, drive, hall, env, p = 0, target = 0, act = 'slider', running = false, prev = 0, drag = null, wasSlider = null;
+const cam = { position: new THREE.Vector3(), look: new THREE.Vector3(), fov: 32, sx: 0, sy: 0 };
+const range = () => Math.max(1, document.documentElement.scrollHeight - innerHeight);
+const HALL = 0.985, SWAP = 0.039;
+
+const ui = createUI({
+  gear: (i) => change(i), step: (d) => change((slider.index + d + 6) % 6), rev: () => { drive.rev(); sound.rev(); core.dirty = true; },
+  seek: (v) => scrollTo({ top: v * range(), behavior: reduced ? 'auto' : 'smooth' }), open: (id) => open(id), hover: (id) => { if (hall.live && !hall.open) { hall.hover = id; core.dirty = true; } },
+  car: (d) => { if (hall.open) open(ORDER[(ORDER.indexOf(hall.open.id) + d + ORDER.length) % ORDER.length]); },
+  lang: () => { setLang(getLang() === 'vi' ? 'en' : 'vi'); ui.lang(); ui.chapters(p); core.dirty = true; }, sound: () => sound.toggle(),
+  again: () => { if (hall?.open) open(null); scrollTo({ top: 0, behavior: 'auto' }); },
+});
+
+function change(i) {
+  if (act !== 'slider' || !slider.go(i)) return;
+  ui.shift(i, reduced); ui.slide(i, !reduced); sound.shift(); core.dirty = true;
+  setTimeout(() => ui.tone(slider.tone()), reduced ? 0 : 330);
+}
+function open(id) {
+  if (id && !hall.live) return;
+  hall.openCar(id); document.documentElement.classList.toggle('lock', !!id); if (id) ui.sheet(id);
+  history.replaceState(null, '', id ? `#xe/${id}` : location.pathname + location.search); core.dirty = true;
+}
+
+function apply() {
+  const c = core.camera; c.position.copy(cam.position); c.up.set(0, 1, 0); c.lookAt(cam.look); c.fov = cam.fov;
+  if (Math.abs(cam.sx) > 1e-4 || Math.abs(cam.sy) > 1e-4) c.setViewOffset(core.width, core.height, -cam.sx * core.width, cam.sy * core.height, core.width, core.height); else if (c.view) c.clearViewOffset(); else c.updateProjectionMatrix();
+}
+
+// Every visual is a function of p plus a few damped values, so scrubbing backwards is always exact.
+function step(dt) {
+  let live = false;
+  const q = clamp(target), p0 = p; p = reduced ? q : p + (q - p) * (1 - Math.exp(-dt * 5.2)); if (Math.abs(q - p) < 1.2e-5) p = q; if (p !== p0) live = true;
+  const inSlider = p < SWAP, inHall = p > HALL;
+  if (inSlider !== wasSlider) {
+    wasSlider = inSlider; slider.group.visible = inSlider; drive.setVisible(!inSlider);
+    if (!inSlider && slider.index !== 5) { slider.show(5); ui.shift(5, true); ui.slide(5, false); ui.tone(slider.tone()); }
+    live = true;
+  }
+  act = inSlider ? 'slider' : hall.open ? 'car' : inHall ? 'hall' : 'drive'; ui.act(act);
+  ui.veil(p < SWAP ? smooth(0.006, 0.03, p) : 1 - smooth(0.043, 0.06, p)); ui.tick(dt);
+  if (inSlider) {
+    if (slider.update(dt)) live = true;
+    slider.pose(cam); slider.shadows(); core.scene.environment = slider.env(); core.scene.environmentIntensity = 1; hall.group.visible = false;
+  } else {
+    if (drive.update(p, dt)) live = true;
+    const inside = p > 0.925; hall.group.visible = inside; drive.pose(p, cam); if (hall.update(dt, inHall)) live = true;
+    if (inside) { hall.pose(cam); hall.near(cam.position.z > 350.5); }
+    const night = p > 0.79; core.scene.environment = p > 0.955 ? env.hall : night ? env.dusk : env.tunnel;
+    core.scene.environmentIntensity = p > 0.955 ? 0.25 + 0.8 * smooth(0.955, 0.975, p) : night ? 0.3 + 0.7 * smooth(0.79, 0.82, p) - 0.75 * smooth(0.94, 0.955, p) : 1.25 - 0.9 * smooth(0.77, 0.79, p);
+    ui.gauge(p); sound.drive(Math.abs(p - p0) / Math.max(dt, 1e-3) * 9);
+  }
+  ui.chapters(p); apply();
+  return live;
+}
+function draw() {
+  core.renderer.info.reset();
+  if (act === 'slider') slider.floor.render(core);
+  else {
+    // one mirror pass per frame: the road outside, the polished floor inside
+    const inside = cam.position.z > 349.5; hall.floor.u.uOn.value = inside ? 1 : 0;
+    if (inside) hall.floor.render(core); else if (cam.position.y < 60) drive.floor.render(core);
+    drive.floor.u.uOn.value = cam.position.y < 60 ? 1 - smooth(30, 60, cam.position.y) : 0;
+  }
+  core.renderer.render(core.scene, core.camera);
+  if (act === 'hall') ui.project(core, hall.hover);
+}
+function frame(now) {
+  if (!running) return; requestAnimationFrame(frame);
+  const ms = now - prev; prev = now; const live = step(Math.min(0.05, ms / 1000)); core.hold = Math.max(0, core.hold - ms);
+  sound.tick(ms / 1000); core.measure(ms, live && core.wasLive); core.wasLive = live;
+  if (live || core.dirty) { core.dirty = false; draw(); core.frames = (core.frames || 0) + 1; }
+}
+const jump = (v) => { scrollTo(0, v * range()); target = p = clamp(v); core.dirty = true; };
+
+async function boot() {
+  const canvas = document.getElementById('gl');
+  try { core = createCore(canvas); } catch { ui.fail(t('nogl')); return; }
+  core.resize(); ui.load(0.02);
+  const fonts = Promise.all([document.fonts.load('800 40px "Archivo Variable"', 'ĐỈNH'), document.fonts.load('400 15px "Be Vietnam Pro"', 'Đỉnh')]).catch(() => {});
+  try { await loadAssets((f) => ui.load(0.02 + f * 0.78)); } catch (e) { console.error(e); ui.fail(String(e.message || e)); return; }
+  await fonts; env = buildEnvironments(core.renderer);
+  slider = createSlider(core, env); drive = createDrive(core); hall = createShowroom(core); slider.reduced = reduced; drive.calm = reduced;
+  const floors = [slider.floor, drive.floor, hall.floor]; core.onscale = () => { floors.forEach((f) => f.setSize(core)); }; core.onscale(); slider.layout(); ui.labels(hall.cars);
+  // Warm-up behind the loader: compile every shader variant and upload every texture now, so nothing hitches later.
+  slider.show(4); ui.load(0.84); const L = document.getElementById('loader'); void L;
+  core.scene.environment = env.studio; [slider.group, hall.group].forEach((g) => { g.visible = true; }); drive.setVisible(true); drive.update(0.95, 0); slider.slots.forEach((s) => { s.car.group.visible = s.word.visible = true; });
+  await core.renderer.compileAsync(core.scene, core.camera); ui.load(0.9);
+  const seen = new Set(); core.scene.traverse((o) => { for (const m of [o.material].flat()) if (m) for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap']) if (m[k] && !seen.has(m[k])) { seen.add(m[k]); core.renderer.initTexture(m[k]); } });
+  slider.slots.forEach((s) => { s.car.group.traverse((o) => { o.frustumCulled = false; }); }); core.camera.position.set(0, 2, 12); core.camera.lookAt(0, 1, 0); core.camera.updateProjectionMatrix(); slider.floor.render(core); core.renderer.render(core.scene, core.camera);
+  slider.slots.forEach((s) => { s.car.group.traverse((o) => { if (o.isMesh) o.frustumCulled = true; }); });
+  let i = 0; for (const v of [0.1, 0.3, 0.64, 0.75, 0.84, 0.92, 0.97, 1]) { p = target = v; wasSlider = null; step(0.016); draw(); ui.load(0.9 + 0.1 * (++i / 8)); await new Promise(requestAnimationFrame); }
+  drive.revT = 9; p = target = 0; wasSlider = null; slider.show(4); ui.shift(4, true); ui.slide(4, false); ui.tone(slider.tone()); step(0.016); draw();
+
+  bind(); running = true; prev = performance.now(); requestAnimationFrame(frame);
+  const hash = location.hash.match(/^#xe\/([\w-]+)/)?.[1], at = query.has('p') ? +query.get('p') : null;
+  if (hash && ORDER.includes(hash)) { jump(1); step(0.016); hall.live = true; open(hash); } else if (at !== null) jump(at);
+  setTimeout(() => { ui.ready(); if (act === 'slider' && p < 0.01) setTimeout(() => change(5), reduced ? 0 : 260); }, 120);
+  document.fonts.ready.then(() => { drawRoof(drive.roofTexture.image); drive.roofTexture.needsUpdate = true; core.dirty = true; });
+}
+
+function bind() {
+  addEventListener('scroll', () => { target = scrollY / range(); }, { passive: true });
+  let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { core.resize(); slider.layout(); if (act === 'slider') slider.show(slider.index); target = scrollY / range(); }, 60); });
+  document.addEventListener('visibilitychange', () => { sound.mute(document.hidden); if (document.hidden) running = false; else if (!running) { running = true; prev = performance.now(); core.dirty = true; requestAnimationFrame(frame); } });
+  const cv = core.renderer.domElement;
+  cv.addEventListener('pointerdown', (e) => { if (e.button) return; drag = { x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, moved: 0 }; cv.setPointerCapture(e.pointerId); hall.dragging = act === 'hall' || act === 'car'; });
+  cv.addEventListener('pointermove', (e) => {
+    if (act === 'hall' && e.pointerType === 'mouse') hall.pointer(e.clientX / core.width, e.clientY / core.height);
+    if (!drag) { if (act === 'hall') cv.style.cursor = hall.hover ? 'pointer' : 'grab'; else cv.style.cursor = act === 'car' ? 'grab' : ''; return; }
+    const dx = e.clientX - drag.lx, dy = e.clientY - drag.ly; drag.lx = e.clientX; drag.ly = e.clientY; drag.moved += Math.abs(dx) + Math.abs(dy);
+    if (act === 'hall' || act === 'car') { cv.style.cursor = 'grabbing'; hall.dragBy(dx, dy); }
+    if (act === 'slider' && Math.abs(e.clientX - drag.x) > 60 && !drag.used) { drag.used = true; change((slider.index + (e.clientX < drag.x ? 1 : -1) + 6) % 6); }
+  });
+  const end = (e) => { if (!drag) return; const click = e.type === 'pointerup' && drag.moved < 8; drag = null; hall.dragging = false; if (click && act === 'hall') { const id = hall.pickAt(e.clientX / core.width, e.clientY / core.height); if (id) open(id); } };
+  cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+  addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]')) return;
+    if (act === 'slider') { if (e.key >= '1' && e.key <= '6') change(+e.key - 1); else if (e.key === 'ArrowRight') change((slider.index + 1) % 6); else if (e.key === 'ArrowLeft') change((slider.index + 5) % 6); } else if (act === 'car') { const i = ORDER.indexOf(hall.open.id), n = ORDER.length; if (e.key === 'Escape') open(null); else if (e.key === 'ArrowRight') open(ORDER[(i + 1) % n]); else if (e.key === 'ArrowLeft') open(ORDER[(i + n - 1) % n]); }
+  });
+  cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); running = false; }); cv.addEventListener('webglcontextrestored', () => location.reload());
+}
+window.__app = {
+  goto: jump, slide: (i, now) => { if (now) { slider.show(i); ui.shift(i, true); ui.slide(i, false); ui.tone(slider.tone()); } else change(i); }, open, state: () => ({ act, p, target, slide: slider?.index, busy: slider?.busy, open: hall?.open?.id ?? null, running }),
+  stats: () => ({ calls: core.renderer.info.render.calls, triangles: core.renderer.info.render.triangles, dpr: core.scale, fps: Math.round(core.fps), frames: core.frames, programs: core.renderer.info.programs.length, textures: core.renderer.info.memory.textures }), setDpr: (n) => core.setScale(n), draw: () => { core.dirty = true; },
+};
+boot();

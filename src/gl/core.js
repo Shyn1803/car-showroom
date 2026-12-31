@@ -1,0 +1,114 @@
+import * as THREE from 'three';
+
+// Layer 0: what the camera sees. Layer 1: what the wet floor sees.
+export const REFLECT = 1;
+export const both = (o) => { o.layers.enable(REFLECT); return o; };
+
+export const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+export const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
+export const outExpo = (t) => (t >= 1 ? 1 : 1 - 2 ** (-10 * t));
+export const inOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
+export const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
+
+export function createCore(canvas) {
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', stencil: false });
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
+  renderer.setClearColor(0x050506, 1);
+  renderer.info.autoReset = false;
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 1400);
+  const core = {
+    renderer, scene, camera, width: 1, height: 1, portrait: false, dirty: true, scale: 1, maxScale: 1, hold: 0, fps: 60, ema: 16.7,
+    invalidate() { core.dirty = true; },
+  };
+
+  // Resolution governor: trades pixels for frame rate, never the other way round.
+  let slow = 0, fast = 0, skip = 40;
+  const applyScale = (s) => { core.scale = s; renderer.setPixelRatio(s); core.onscale?.(); core.dirty = true; };
+  core.setScale = (s) => { core.maxScale = Math.max(core.maxScale, s); applyScale(s); core.locked = true; };
+  core.measure = (ms, busy) => {
+    if (ms > 250) return;
+    core.ema += (ms - core.ema) * 0.1;
+    core.fps = 1000 / core.ema;
+    if (core.locked || !busy || core.hold > 0) { slow = fast = 0; return; }
+    if (skip-- > 0) return;
+    if (core.ema > 19) { slow++; fast = 0; } else if (core.ema < 17.4) { fast++; slow = 0; } else { slow = fast = 0; }
+    const floor = 0.6 * Math.min(1, core.maxScale);
+    if (slow > 32 && core.scale > floor) { applyScale(Math.max(floor, core.scale - 0.12)); slow = 0; skip = 24; core.failed = core.scale + 0.12; }
+    // do not climb back to a resolution that already proved too heavy
+    if (fast > 240 && core.scale < core.maxScale && core.scale + 0.06 < (core.failed ?? 9)) { applyScale(Math.min(core.maxScale, core.scale + 0.06)); fast = 0; skip = 24; }
+  };
+
+  core.resize = () => {
+    core.width = innerWidth; core.height = innerHeight; core.portrait = core.width / core.height < 0.85;
+    core.maxScale = Math.min(devicePixelRatio || 1, 1.5);
+    core.scale = Math.min(core.scale || 1, core.maxScale);
+    if (!core.booted) { core.scale = core.maxScale; core.booted = true; }
+    renderer.setPixelRatio(core.scale);
+    renderer.setSize(core.width, core.height, false);
+    camera.aspect = core.width / core.height;
+    core.onscale?.(); core.dirty = true;
+  };
+  return core;
+}
+
+const glow = (hex, k) => new THREE.MeshBasicMaterial({ color: new THREE.Color(hex).multiplyScalar(k), side: THREE.DoubleSide });
+function panel(scene, w, h, x, y, z, mat, look = [0, 0, 0]) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+  m.position.set(x, y, z); m.lookAt(...look); scene.add(m); return m;
+}
+const shell = (scene, hex, r = 30) => scene.add(new THREE.Mesh(new THREE.SphereGeometry(r, 24, 16), new THREE.MeshBasicMaterial({ color: hex, side: THREE.BackSide })));
+
+// Small light rigs baked to PMREM once: image-based light costs one texture lookup, real lights cost far more.
+export function buildEnvironments(renderer) {
+  const pm = new THREE.PMREMGenerator(renderer), out = {};
+  const bake = (name, fn, blur = 0.015) => {
+    const s = new THREE.Scene(); fn(s); out[name] = pm.fromScene(s, blur, 0.1, 100).texture;
+    s.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); });
+  };
+  bake('studio', (s) => {
+    shell(s, 0x26282b);
+    panel(s, 12, 4.5, 0, 9, 1.5, glow(0xffffff, 8));
+    panel(s, 20, 0.7, 0, 5, 12, glow(0xeaf2ff, 7), [0, 1, 0]);
+    panel(s, 0.8, 8, -12, 4, 4, glow(0xffffff, 6), [0, 2, 0]);
+    panel(s, 1.6, 9, 13, 5, 3, glow(0xfff0e0, 5), [0, 2, 0]);
+    panel(s, 60, 60, 0, -3, 0, glow(0x8d8f92, 0.55), [0, 10, 0]);
+  });
+  bake('dark', (s) => {
+    shell(s, 0x1a1c20);
+    panel(s, 26, 0.6, 0, 7, -7, glow(0xcfe2ff, 16), [0, 0, 0]);
+    panel(s, 14, 2.2, 0, 9, 3, glow(0xffffff, 5));
+    panel(s, 0.5, 7, -11, 4, 5, glow(0xffffff, 9), [0, 1, 0]);
+    panel(s, 0.7, 7, 12, 4, 6, glow(0xffe6d0, 7), [0, 1, 0]);
+    panel(s, 60, 60, 0, -3, 0, glow(0x1a1b1e, 0.8), [0, 10, 0]);
+  });
+  bake('tunnel', (s) => {
+    shell(s, 0x3a3c40);
+    for (let i = -4; i <= 4; i++) { if (i) { panel(s, 9, 0.3, 0, 6.5, i * 4, glow(0xffffff, 7), [0, 0, i * 4]); for (const x of [-7, 7]) panel(s, 0.3, 4, x, 2.5, i * 4, glow(0xffffff, 6), [0, 2.5, i * 4]); } }
+    for (const x of [-7, 7]) panel(s, 60, 0.35, x, 0.4, 0, glow(0xff5a14, 6), [0, 0.4, 0]);
+    panel(s, 60, 60, 0, -3, 0, glow(0x3c3e44, 0.9), [0, 10, 0]);
+  });
+  bake('dusk', (s) => {
+    s.add(new THREE.Mesh(new THREE.SphereGeometry(40, 24, 24), new THREE.ShaderMaterial({ side: THREE.BackSide, vertexShader: 'varying vec3 d;void main(){d=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec3 d;void main(){float y=normalize(d).y;vec3 c=mix(vec3(1.5,.62,.32),vec3(.12,.24,.62),smoothstep(-.02,.45,y));c=mix(c,vec3(.02,.05,.14),step(y,-.02));gl_FragColor=vec4(c*1.1,1.);}' })));
+    panel(s, 7, 14, 0, 2, 26, glow(0xffffff, 5), [0, 0, 0]);
+  });
+  bake('hall', (s) => {
+    shell(s, 0x15120f);
+    for (let i = 0; i < 5; i++) for (const k of [-1, 1]) { const m = panel(s, 26, 0.28, k * (7 + i * 0.2), 7, i * 1.5 - 1, glow(0xffffff, 13), [k * (7 + i * 0.2), 0, i * 1.5 - 1.01]); m.rotation.z += k * 0.5; }
+    panel(s, 50, 6, 0, 3, 19, glow(0xa8532a, 0.9), [0, 3, 0]);
+    panel(s, 50, 0.4, 0, 6.2, 18.6, glow(0xff6a20, 7), [0, 3, 0]);
+    panel(s, 30, 5, -22, 3, 0, glow(0x5a5753, 0.7), [0, 3, 0]);
+    panel(s, 30, 5, 22, 3, 0, glow(0x365c9c, 1.1), [0, 3, 0]);
+    panel(s, 60, 60, 0, -3, 0, glow(0x909296, 0.6), [0, 10, 0]);
+  });
+  pm.dispose();
+  return out;
+}
+
+export const NOISE = /* glsl */`
+float hash1(float n){return fract(sin(n*127.1)*43758.5453);}
+float hash2(vec2 p){p=fract(p*vec2(123.34,345.45));p+=dot(p,p+34.345);return fract(p.x*p.y);}
+float vnoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash2(i),hash2(i+vec2(1,0)),f.x),mix(hash2(i+vec2(0,1)),hash2(i+vec2(1,1)),f.x),f.y);}
+float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<4;i++){s+=a*vnoise(p);p=p*2.03+17.;a*=.5;}return s;}`;
