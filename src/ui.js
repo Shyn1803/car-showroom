@@ -86,7 +86,7 @@ export function createUI(on) {
       if (x < half * 0.55) { x = m + half; cls = 'edge el'; } else if (x > W - half * 0.55) { x = W - m - half; cls = 'edge er'; } else x = clamp(x, m + half, W - m - half);
       const below = l.c.s.below && !cls, h = cls ? 30 : l.c.s.below || l.c.id === hover ? 72 : 54; y = cls ? clamp(y, H * 0.36, H * 0.52) : y; let top = below ? y : y - h; top = clamp(top, 60, H - 60);
       const clash = () => used.some((r) => Math.abs(r.x - x) < (r.w + l.w) / 2 + 10 && Math.abs(r.y + r.h / 2 - top - h / 2) < (r.h + h) / 2 - (cls ? 4 : 22));
-      let hit = clash(); for (let k = 0; hit && cls && k < 4; k++) { top += 14; hit = clash(); } if (!hit) used.push({ x, y: top, w: l.w, h });
+      let hit = clash(); if (hit && cls) { const t0 = top; for (const d of [-14, 14, -28, 28, -42, 42]) { top = t0 + d; hit = clash(); if (!hit) break; } } if (!hit) used.push({ x, y: top, w: l.w, h });
       if (l.c.id === hover) cls += ' hot'; if (cls !== l.cls) { l.b.classList.remove('edge', 'el', 'er', 'hot'); cls.split(' ').filter(Boolean).forEach((k) => l.b.classList.add(k)); l.cls = cls; }
       l.b.style.opacity = hit ? 0 : 1; l.b.style.pointerEvents = hit ? 'none' : ''; l.b.style.transform = `translate3d(${(x - half).toFixed(1)}px,${top.toFixed(1)}px,0)`;
     }

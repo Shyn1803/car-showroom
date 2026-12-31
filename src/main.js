@@ -41,6 +41,7 @@ function open(id) {
 
 function apply() {
   const c = core.camera; c.position.copy(cam.position); c.up.set(0, 1, 0); c.lookAt(cam.look); c.fov = cam.fov;
+  c.near = clamp((cam.position.y - 8) * 0.12, 0.1, 6); // from the air nothing is close: spend the depth range on the roof instead
   if (Math.abs(cam.sx) > 1e-4 || Math.abs(cam.sy) > 1e-4) c.setViewOffset(core.width, core.height, -cam.sx * core.width, cam.sy * core.height, core.width, core.height); else if (c.view) c.clearViewOffset(); else c.updateProjectionMatrix();
 }
 
