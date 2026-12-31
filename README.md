@@ -1,6 +1,6 @@
 # ĐỈNH, showroom siêu xe 3D
 
-Trang web dựng 3D thời gian thực: sang số để đổi xe, cuộn để lái qua hầm và đường biển, rồi chọn một chiếc trong phòng trưng bày.
+Trang web dựng 3D thời gian thực: sang số để đổi xe, cuộn để chính chiếc xe đang xem lăn bánh ra khỏi phòng, chạy qua hầm và đường biển, rồi chọn một chiếc trong phòng trưng bày.
 Dự án của người hâm mộ, không liên kết với các hãng xe. Giá, năm và số km chỉ là ví dụ.
 
 ## Chạy
@@ -27,9 +27,11 @@ Cần trình duyệt có WebGL 2 (Chrome, Edge, Firefox, Safari bản mới) và
 
 ## Sửa nội dung
 
-- `src/data.js`: xe, thông số, giá, màu sơn, các chương và vị trí xuất hiện trên thanh cuộn.
+- `src/data.js`: xe, thông số, giá, màu sơn, và điểm máy quay dừng trên từng xe (`rig`: bánh trước, nắp máy, ống xả, chỗ phụt lửa). `node pipeline/measure.mjs public/models` in ra toạ độ bánh xe và kích thước từng mô hình.
+- `src/stories.js`: lời giới thiệu riêng của từng xe trên đường và vị trí xuất hiện trên thanh cuộn (`AT`).
 - `src/i18n.js`: chữ giao diện tiếng Việt và tiếng Anh.
-- `src/gl/drive.js`: đường đi của camera (bảng `KEYS` đầu file).
+- `src/gl/stage.js`: vị trí phòng, cửa hầm và đường xe đánh lái ra.
+- `src/gl/drive.js`: đường đi của camera và của xe (bảng `rows` đầu file).
 - `src/gl/showroom.js`: vị trí xe trong phòng (`SPOTS`).
 
 ## Cách trang giữ được độ mượt

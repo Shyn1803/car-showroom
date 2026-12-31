@@ -3,8 +3,10 @@ import { MirrorFloor } from './floor.js';
 import { NOISE, both, clamp, inOut, outExpo, smooth } from './core.js';
 import { Car, words } from './cars.js';
 import { CARS } from '../data.js';
+import { FLAT, HALF, HOME_X, HOME_Z, PX, ROOM, SHOULDER, TO_ROOM, TOP, TURN, YAW, ZR } from './stage.js';
+import { bar, lightMat, mergeBoxes } from './build.js';
 
-const YAW = THREE.MathUtils.degToRad(57), HOME_X = 0.3, HOME_Z = 0.7, DUR = 1250;
+const DUR = 1250;
 // style: 0 plaster, 1 timber boards. strip: ceiling light. shaft: window light falling across the wall.
 const ROOMS = [
   { top: 0x767d7f, bot: 0x4c5254, flo: 0x4a5053, p: [0, 0, 0.3, 0.75], word: [0xf3f6f7, 0x6c7276], tone: 'dark-bg' },
@@ -16,17 +18,26 @@ const ROOMS = [
 ];
 
 const ROOM_GLSL = /* glsl */`
-uniform vec3 uTop[2],uBot[2],uFlo[2];uniform vec4 uP[2];uniform float uSplit,uEdge;`;
+uniform vec3 uTop[2],uBot[2],uFlo[2];uniform vec4 uP[2];uniform float uSplit,uEdge,uLit;`;
 
 export function createSlider(core, env) {
-  const group = new THREE.Group(); core.scene.add(group);
+  const group = new THREE.Group(); group.position.set(PX, 0, ZR); group.rotation.y = TURN; core.scene.add(group);
   const u = {
     uTop: { value: [new THREE.Color(), new THREE.Color()] }, uBot: { value: [new THREE.Color(), new THREE.Color()] }, uFlo: { value: [new THREE.Color(), new THREE.Color()] },
-    uP: { value: [new THREE.Vector4(), new THREE.Vector4()] }, uSplit: { value: -99 }, uEdge: { value: 0 }, uHead: { value: new THREE.Vector4(0, 0, 0, 0) },
+    uP: { value: [new THREE.Vector4(), new THREE.Vector4()] }, uSplit: { value: -99 }, uEdge: { value: 0 }, uLit: { value: 1 }, uHead: { value: new THREE.Vector4(0, 0, 0, 0) },
   };
-  const wall = both(new THREE.Mesh(new THREE.PlaneGeometry(64, 18), new THREE.ShaderMaterial({
+  // Five walls in one mesh. u runs along each wall so one material covers them all; the way out is an opening in the right-hand wall.
+  const P = [], U = [], I = [], { left, mouth, back, front, high } = ROOM, quad = (a, b, c, d, ua, ub) => { const k = P.length / 3; P.push(...a, ...b, ...c, ...d); U.push(ua, ub, ub, ua); I.push(k, k + 1, k + 2, k, k + 2, k + 3); };
+  quad([left, 0, back], [mouth, 0, back], [mouth, high, back], [left, high, back], left, mouth);
+  quad([left, 0, front], [left, 0, back], [left, high, back], [left, high, front], left - 18.6, left);
+  quad([mouth, 0, front], [left, 0, front], [left, high, front], [mouth, high, front], 60, 96);
+  quad([left, high, back], [mouth, high, back], [mouth, high, front], [left, high, front], -999, -999);
+  const door = new THREE.Shape([[back, 0], [PX - HALF, 0], [PX - HALF, SHOULDER], [PX - FLAT, TOP], [PX + FLAT, TOP], [PX + HALF, SHOULDER], [PX + HALF, 0], [front, 0], [front, high], [back, high]].map(([x, y]) => new THREE.Vector2(x, y)));
+  { const g = new THREE.ShapeGeometry(door), q = g.attributes.position, k = P.length / 3; for (let i = 0; i < q.count; i++) { P.push(mouth, q.getY(i), q.getX(i)); U.push(mouth + q.getX(i) - back); } for (let i = 0; i < g.index.count; i += 3) I.push(k + g.index.getX(i), k + g.index.getX(i + 1), k + g.index.getX(i + 2)); }
+  const shell = new THREE.BufferGeometry(); shell.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); shell.setAttribute('aU', new THREE.Float32BufferAttribute(U, 1)); shell.setIndex(I);
+  const wall = both(new THREE.Mesh(shell, new THREE.ShaderMaterial({
     uniforms: u,
-    vertexShader: 'varying vec3 vW;void main(){vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}',
+    vertexShader: 'attribute float aU;varying vec3 vW;void main(){vW=vec3(aU,position.y,0.);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
     fragmentShader: /* glsl */`varying vec3 vW;${NOISE}${ROOM_GLSL}
 vec3 room(vec3 top,vec3 bot,vec4 p,float wx){
   vec3 c=mix(bot,top,smoothstep(-.5,6.5,vW.y));
@@ -55,35 +66,40 @@ void main(){
   vec3 c=k>.5?room(uTop[0],uBot[0],uP[0],wx):room(uTop[1],uBot[1],uP[1],wx);
   float d=vW.x-uSplit;
   c+=uEdge*(vec3(.72,.9,1.)*exp(-abs(d)*1.1)*.55+vec3(1.)*(1.-smoothstep(.03,.09,abs(d)))*3.);
-  c+=vec3(1.)*(1.-smoothstep(.012,.03,abs(vW.y-.03)))*.25;
-  gl_FragColor=vec4(c,1.);
+  float wy=fwidth(vW.y);c+=vec3(1.)*(1.-smoothstep(.012,.03+wy*1.5,abs(vW.y-.03)))*.25*(.03/(.03+wy));
+  if(vW.x<-500.)c=mix(uTop[1],uBot[1],.4)*.55;
+  gl_FragColor=vec4(c*uLit,1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }` })));
-  wall.position.set(0, 9, -4.6); group.add(wall);
-
+  wall.renderOrder = 4; group.add(wall);
+  // the edge of the way out, lit like the ribs that follow
+  const e = [[-HALF, 0], [-HALF, SHOULDER], [-FLAT, TOP], [FLAT, TOP], [HALF, SHOULDER], [HALF, 0]], rim = []; for (let i = 0; i < 5; i++) rim.push(bar(...e[i], ...e[i + 1], 0, 0.1, 0.1));
+  const frame = both(new THREE.Mesh(mergeBoxes(rim), lightMat(0xf2f7ff, 2.6))); frame.rotation.y = -TURN; frame.position.set(mouth - 0.05, 0, PX); group.add(frame);
   const floor = new MirrorFloor({
-    width: 64, depth: 60, r0: 0.16, strength: 0.95, blur: 0.0042, lod: 1.5, uniforms: u,
+    width: ROOM.mouth - ROOM.left, depth: 57, r0: 0.16, strength: 0.95, blur: 0.0042, lod: 1.5, uniforms: u,
     glsl: /* glsl */`${ROOM_GLSL}uniform vec4 uHead;
+${TO_ROOM}
 vec4 floorBase(vec3 w){
+  w=toRoom(w);
   float k=step(uSplit,w.x);vec3 c=k>.5?uFlo[0]:uFlo[1];vec4 p=k>.5?uP[0]:uP[1];
   c*=.93+.14*fbm(w.xz*.5);
   c*=1.-.3*smoothstep(3.,12.,length(w.xz-vec2(0.,1.)));
   float dark=p.x;
   // painted lane lines in the dark rooms
-  float l1=w.z-2.15+w.x*.10,l2=w.z+1.7+w.x*.02;
-  c+=dark*vec3(.85,.9,1.)*((1.-smoothstep(.016,.034,abs(l1)))*smoothstep(-3.4,-1.6,w.x)*step(w.x,2.9)*.9+(1.-smoothstep(.01,.024,abs(l2)))*step(1.,w.x)*.55);
+  float l1=w.z-2.15+w.x*.10,l2=w.z+1.7+w.x*.02,f1=fwidth(l1),f2=fwidth(l2);
+  c+=dark*vec3(.85,.9,1.)*((1.-smoothstep(.016,.034+f1*1.5,abs(l1)))*(.03/(.03+f1))*smoothstep(-3.4,-1.6,w.x)*step(w.x,2.9)*.9+(1.-smoothstep(.01,.024+f2*1.5,abs(l2)))*(.02/(.02+f2))*step(1.,w.x)*.55);
   // headlight spill
   vec2 q=w.xz-uHead.xy;c+=uHead.w*vec3(.8,.9,1.)*exp(-dot(q,q)*.22)*.32;
   float d=w.x-uSplit;c+=uEdge*vec3(.72,.9,1.)*exp(-abs(d)*1.4)*.5;
-  return vec4(c,mix(.62,1.15,dark));
+  return vec4(c*uLit,mix(.62,1.15,dark));
 }` });
-  floor.position.set(0, 0, 22); group.add(floor);
+  floor.position.set((ROOM.left + ROOM.mouth) / 2, 0, ROOM.back + 28.5); floor.renderOrder = 4; group.add(floor);
 
   // cars and extruded names
   const slots = CARS.map((c, i) => {
-    const car = new Car(c.id, { paint: c.paint.slider, accent: c.paint.sliderAccent });
-    car.addFlares(...c.flare); car.group.visible = false; group.add(car.group);
+    const car = new Car(c.id, { paint: c.paint.slider, accent: c.paint.sliderAccent, reveal: c.id === 'bugatti-chiron' });
+    car.addFlares(...c.flare); car.group.visible = false; core.scene.add(car.group); // in the world, not in the room: it leaves
     const w = words[c.id]; const box = new THREE.Box3().setFromObject(w), width = box.max.x - box.min.x;
     const r = ROOMS[i], a = { value: new THREE.Color(r.word[0]) }, b = { value: new THREE.Color(r.word[1]) };
     const mat = new THREE.MeshStandardMaterial({ metalness: 0.35, roughness: 0.32, envMapIntensity: 0.85 });
@@ -96,7 +112,7 @@ vec4 floorBase(vec3 w){
     const letters = []; w.traverse((o) => { if (o.isMesh) { o.material = mat; both(o); letters.push(o); } });
     letters.sort((p, q) => p.position.x - q.position.x);
     group.add(w); w.visible = false;
-    return { car, word: w, width, letters, room: r, x: 0, prevX: 0 };
+    return { car, word: w, width, letters, room: r, prevX: 0, lx: 0, yaw: YAW, pitch: 0 };
   });
 
   // three thin bars trailing the car, in its own colour: scaleX 1 to 0, 0.08 s apart
@@ -108,8 +124,9 @@ vec4 floorBase(vec3 w){
 
   const setRoom = (slot, i) => { const r = ROOMS[i]; u.uTop.value[slot].set(r.top); u.uBot.value[slot].set(r.bot); u.uFlo.value[slot].set(r.flo); u.uP.value[slot].set(...r.p); };
 
+  const NONE = { x: 0, z: 0, yaw: 0, pitch: 0 };
   const S = {
-    group, floor, index: 5, from: -1, t: 1, busy: false, reduced: false, view: 10, tone: () => ROOMS[S.index].tone, slots,
+    group, floor, index: 5, from: -1, t: 1, busy: false, reduced: false, view: 10, off: { x: 0, z: 0, yaw: 0, pitch: 0 }, lit: u.uLit, tone: () => ROOMS[S.index].tone, slots,
     layout() {
       const a = core.width / core.height, half = Math.tan(THREE.MathUtils.degToRad(15));
       S.dist = Math.max(9.3, 6.4 / (2 * half * a));
@@ -117,14 +134,18 @@ vec4 floorBase(vec3 w){
       slots.forEach((s) => { const k = Math.min(S.view * 0.86 / s.width, core.portrait ? 2.2 : 2.25); s.word.scale.setScalar(k); s.word.position.set(0, 0, -2.7); s.k = k; s.base = (core.portrait ? 1.7 : 1.62 + (2.25 - k) * 0.42) / k; });
       core.camera.up.set(0, 1, 0);
     },
-    pose(cam) { cam.position.set(0, 1.62, S.dist); cam.look.set(0, core.portrait ? 1.35 : 1.42, 0); cam.fov = 30; cam.sx = cam.sy = 0; },
+    pose(cam) { cam.position.set(PX - S.dist, 1.62, ZR); cam.look.set(PX, core.portrait ? 1.35 : 1.42, ZR); cam.fov = 30; cam.sx = cam.sy = 0; },
     show(i) {
       S.index = i; S.t = 1; S.busy = false; S.from = -1;
       setRoom(0, i); setRoom(1, i); u.uSplit.value = 99; u.uEdge.value = 0;
-      slots.forEach((s, k) => { const on = k === i; s.car.group.visible = s.word.visible = on; if (on) { place(s, HOME_X, 0, 1); s.letters.forEach((l) => { l.position.y = s.base; }); s.car.setLights(1, 0.5); } });
+      slots.forEach((s, k) => { const on = k === i; s.car.group.visible = s.word.visible = on; if (on) { place(s, HOME_X, 0, 1); s.letters.forEach((l) => { l.position.y = s.base; }); s.car.head = -1; s.car.setLights(1, 0.5); if (s.car.reveal) s.car.reveal.value = 1; } });
       streaks.forEach((m) => { m.visible = false; });
       core.dirty = true;
     },
+    // the drive pushes the car on show along its lane; the gear change it may still be finishing carries on underneath
+    move(o) { Object.assign(S.off, o); put(slots[S.index]); },
+    rest() { S.off.x = S.off.z = S.off.yaw = S.off.pitch = 0; slots[S.index].car.steer(0); if (!S.busy) S.show(S.index); },
+    get hero() { return slots[S.index]; },
     go(i) {
       if (i === S.index) return false;
       if (S.busy) S.show(S.index);
@@ -162,11 +183,13 @@ vec4 floorBase(vec3 w){
     },
   };
   function place(s, x, pitch, turn) {
-    const g = s.car.group, yaw = THREE.MathUtils.lerp(Math.PI / 2 - 0.12, YAW, turn);
-    s.car.spin(x - s.prevX); s.prevX = x;
-    g.position.set(x, 0, HOME_Z); g.rotation.y = yaw; if (s.car.body) s.car.body.rotation.x = pitch;
+    s.car.spin(x - s.prevX); s.prevX = s.lx = x; s.yaw = THREE.MathUtils.lerp(Math.PI / 2 - 0.12, YAW, turn); s.pitch = pitch; put(s);
   }
-  S.shadows = () => { const l = []; slots.forEach((s) => { if (s.car.group.visible) l.push({ x: s.car.group.position.x, z: HOME_Z, yaw: s.car.group.rotation.y, s: 1 }); }); floor.shade(l); const c = slots[S.index].car; u.uHead.value.set(c.group.position.x + 3.1, HOME_Z + 2, 0, c.head * (ROOMS[S.index].p[0] ? 1 : 0.25)); };
+  function put(s) {
+    const g = s.car.group, o = s === slots[S.index] ? S.off : NONE;
+    g.position.set(PX - HOME_Z + o.x, 0, ZR + s.lx + o.z); g.rotation.y = s.yaw + TURN + o.yaw; if (s.car.body) s.car.body.rotation.x = s.pitch + o.pitch;
+  }
+  S.shadows = () => { const l = []; slots.forEach((s) => { if (s.car.group.visible) l.push({ x: s.car.group.position.x, z: s.car.group.position.z, yaw: s.car.group.rotation.y, s: 1 }); }); floor.shade(l); const c = slots[S.index].car, g = c.group, a = g.rotation.y - TURN; u.uHead.value.set(g.position.z - ZR + 3.7 * Math.sin(a), PX - g.position.x + 3.7 * Math.cos(a), 0, c.head * (ROOMS[S.index].p[0] ? 1 : 0.25)); };
   S.env = () => (ROOMS[S.index].p[0] ? env.dark : env.studio);
   return S;
 }

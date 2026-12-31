@@ -3,7 +3,8 @@ import { MirrorFloor } from './floor.js';
 import { both, clamp, damp, smooth } from './core.js';
 import { Car } from './cars.js';
 import { CARS } from '../data.js';
-import { at, lightMat, mergeBoxes, shaderMat } from './drive.js';
+import { shaderMat } from './drive.js';
+import { at, lightMat, mergeBoxes } from './build.js';
 
 const R = Math.PI / 180, F0 = 349.7, Z0 = 351.2, Z1 = 392, X = 30, H = 7.1;
 // Looking into the hall means looking along +Z, so screen right is -X. yaw 180 = nose towards the door.

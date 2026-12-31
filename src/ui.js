@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { CARS, CHAPTERS, CREDITS } from './data.js';
+import { CARS, CREDITS } from './data.js';
+import { chapters as story } from './stories.js';
 import { eur, getLang, num, pick, t } from './i18n.js';
 import { clamp } from './gl/core.js';
 
@@ -41,12 +42,13 @@ export function createUI(on) {
   // ------------------------------------------------ chapters
   const line = (s, i, tag = 'span') => `<span class="ln"><${tag} style="--i:${i}">${esc(s)}</${tag}></span>`;
   const chapters = $('#chapters'); let els = [];
-  const build = () => {
-    chapters.innerHTML = CHAPTERS.map((c) => {
+  const build = () => { // the words belong to the car on show
+    const list = story(ui.car);
+    chapters.innerHTML = list.map((c) => {
       const T = pick(c.title); let i = T.length;
       return `<section class="ch${c.wide ? ' wide' : ''}"><h2>${T.map((l, k) => line(l, k)).join('')}</h2><p>${line(pick(c.body), i++)}</p>${c.stats ? `<div class="stats">${c.stats.map((s, k) => `<div class="st${s.at && k === c.stats.length - 1 ? ' last' : ''}">${line(pick(s.v), s.at ? 0 : i, 'b')}${line(pick(s.l), s.at ? 1 : i++)}</div>`).join('')}</div>` : ''}${c.rev ? `<button class="revbtn"><span class="pedal" aria-hidden="true"><i></i><i></i><i></i><i></i></span>${esc(t('rev'))}</button>` : ''}</section>`;
     }).join('');
-    els = $$('.ch', chapters).map((el, k) => ({ el, c: CHAPTERS[k], st: $$('.st', el), on: null }));
+    els = $$('.ch', chapters).map((el, k) => ({ el, c: list[k], st: $$('.st', el), on: null }));
     const r = $('.revbtn'); r?.addEventListener('click', () => { r.classList.add('go'); setTimeout(() => r.classList.remove('go'), 420); on.rev(); });
   };
   const scrim = $('#scrim');
@@ -62,7 +64,7 @@ export function createUI(on) {
 
   // ------------------------------------------------ slider texts
   ui.slide = (i, animate = true) => {
-    ui.car = i; const c = CARS[i]; $('#s-name').textContent = c.short; $('#s-tag').textContent = pick(c.tag);
+    if (i !== ui.car) { ui.car = i; build(); } const c = CARS[i]; $('#s-name').textContent = c.short; $('#s-tag').textContent = pick(c.tag);
     const S = [[num(c.hp), t('hp'), t('power')], [dec(c.sprint), 's', t('sprint')], [num(c.vmax), 'km/h', t('vmax')], [num(c.nm), 'Nm', t('torque')]];
     $('#s-stats').innerHTML = S.map(([v, u, l]) => `<div><dt>${l}</dt><dd>${v}<small>${u}</small></dd></div>`).join('');
     if (animate) for (const [k, el] of [$('#s-name'), $('#s-tag'), ...$('#s-stats').children].entries()) { el.classList.remove('swap'); void el.offsetWidth; el.style.animationDelay = `${180 + k * 55}ms`; el.classList.add('swap'); }
@@ -115,7 +117,7 @@ export function createUI(on) {
     else if (was === 'car' && a === 'hall') labels.find((l) => l.c.id === ui.sheetId)?.b.focus({ preventScroll: true });
   };
   ui.tone = (v) => { root.dataset.tone = v; };
-  ui.veil = (o) => { $('#veil').style.opacity = o; };
+  let inRoom = null; ui.room = (v) => { if (v !== inRoom) { inRoom = v; root.toggleAttribute('data-room', v); } };
   ui.lang = () => {
     root.lang = getLang(); $$('[data-t]').forEach((e) => { e.textContent = t(e.dataset.t); }); if (matchMedia('(hover: none)').matches) $('[data-t="pickBody"]').textContent = t('pickTouch'); $$('[data-aria]').forEach((e) => e.setAttribute('aria-label', t(e.dataset.aria))); $('#lng').setAttribute('aria-label', t('otherLabel'));
     gears.forEach((b, i) => b.setAttribute('aria-label', `${t('gear')} ${i + 1}: ${CARS[i].name}`)); build(); ui.slide(ui.car, false); ui.measure(); if (labels.length) texts(); if (ui.sheetId) ui.sheet(ui.sheetId);
@@ -129,7 +131,7 @@ export function createUI(on) {
   // No 3D: say why, then give the same content as a plain page.
   ui.fail = (m) => {
     root.dataset.act = 'text'; loader.remove();
-    $('main').innerHTML = `<div id="plain"><p class="msg" role="alert">${esc(m)}</p>${CHAPTERS.map((c) => `<section><h2>${pick(c.title).map(esc).join(' ')}</h2><p>${esc(pick(c.body))}</p></section>`).join('')}<h2>${esc(t('pick'))}</h2>${CARS.map((c) => `<section><h3>${esc(c.name)}</h3><p>${eur(c.price)}. ${esc(pick(c.engine))}, ${num(c.hp)} ${esc(t('hp'))}, 0-100 km/h ${dec(c.sprint)} s, ${num(c.vmax)} km/h.</p></section>`).join('')}<p>${esc(t('example'))}</p></div>`;
+    $('main').innerHTML = `<div id="plain"><p class="msg" role="alert">${esc(m)}</p>${story(5).map((c) => `<section><h2>${pick(c.title).map(esc).join(' ')}</h2><p>${esc(pick(c.body))}</p></section>`).join('')}<h2>${esc(t('pick'))}</h2>${CARS.map((c) => `<section><h3>${esc(c.name)}</h3><p>${eur(c.price)}. ${esc(pick(c.engine))}, ${num(c.hp)} ${esc(t('hp'))}, 0-100 km/h ${dec(c.sprint)} s, ${num(c.vmax)} km/h.</p></section>`).join('')}<p>${esc(t('example'))}</p></div>`;
   };
   ui.lang();
   return ui;

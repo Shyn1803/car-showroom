@@ -38,7 +38,9 @@ void main(){
   }
   setSize(core) { const k = core.scale * this.res; this.rt.setSize(Math.max(64, Math.round(core.width * k)), Math.max(64, Math.round(core.height * k))); }
   shade(list) { list.forEach((c, i) => this.cars[i].set(c.x, c.z, c.yaw, c.s ?? 1)); this.u.uCarN.value = list.length; }
+  borrow(other) { this.u.tRefl.value = other.rt.texture; this.u.uTex.value.copy(other.u.uTex.value); this.u.uOn.value = other.u.uOn.value; }
   render(core) {
+    this.u.tRefl.value = this.rt.texture;
     if (this.u.uOn.value < 0.004) return;
     const { renderer, scene, camera } = core;
     camera.updateMatrixWorld();

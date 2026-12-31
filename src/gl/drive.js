@@ -4,72 +4,71 @@ import { NOISE, both, clamp, smooth, noise } from './core.js';
 import * as assets from './cars.js';
 import { Car, tunnel, flareTexture } from './cars.js';
 import { CARS } from '../data.js';
+import { at, bar, lightMat, mergeBoxes } from './build.js';
+import { T0, T1, X0, YAW, TURN, ZH, lane } from './stage.js';
 
-// p, azimuth (0 = in front of the nose), elevation, radius, target x y z, follow car, fov, screen shift, car z
-const KEYS = [
-  [0.04, 40, 7, 8.8, 0, 0.62, 0, 1, 32, 0.15, 0],
-  [0.075, 33, 7, 7.4, 0, 0.62, 0, 1, 32, 0.17, 0],
-  [0.13, 28, 7, 7.0, 0, 0.62, 0, 1, 32, 0.17, 0],
-  [0.165, 9, 6, 4.9, 0, 0.55, 1.1, 1, 32, 0.17, 0],
-  [0.215, 5, 6, 4.6, 0, 0.55, 1.1, 1, 32, 0.17, 0],
-  [0.247, 30, 12, 3.3, 0.5, 0.66, 1.7, 1, 30, 0.14, 0],
-  [0.29, 37, 13, 3.05, 0.5, 0.66, 1.7, 1, 30, 0.14, 0],
-  [0.322, 60, 15, 5.3, 0.2, 0.6, 0.35, 1, 32, 0.13, 0],
-  [0.36, 67, 15, 5.0, 0.2, 0.6, 0.35, 1, 32, 0.13, 0],
-  [0.392, 80, 5, 3.0, 0.8, 0.42, 1.33, 1, 30, 0.16, 0],
-  [0.43, 85, 5, 2.8, 0.8, 0.42, 1.33, 1, 30, 0.16, 0],
-  [0.45, 140, 32, 4.4, 0.2, 0.8, -0.2, 1, 32, 0.14, 0],
-  [0.472, 199, 50, 3.3, 0, 0.9, -1.15, 1, 32, 0.14, 0],
-  [0.515, 207, 54, 3.0, 0, 0.9, -1.15, 1, 32, 0.14, 0],
-  [0.55, 180, 10, 5.7, 0, 0.6, -1.5, 1, 32, 0, 0],
-  [0.592, 180, 9, 5.3, 0, 0.6, -1.5, 1, 32, 0, 0],
-  [0.622, 188, 6, 3.3, 0, 0.55, -2.1, 1, 32, 0.14, 0],
-  [0.668, 191, 6, 3.1, 0, 0.55, -2.1, 1, 32, 0.14, 0],
-  [0.702, 180, 9, 9.5, 0, 0.9, 0, 1, 36, 0, 6],
-  [0.762, 180, 11, 13, 0, 0.9, 0, 1, 42, 0, 95],
-  [0.806, 180, 15, 16, 0, 0.9, 4, 1, 42, 0, 182],
-  [0.85, 180, 72, 34, 0, 0, 6, 1, 36, 0, 246],
-  [0.88, 180, 82, 50, 0, 0, 12, 1, 36, 0, 300],
-  [0.906, 180, 87, 122, 0, 0, 366, 0, 36, 0.09, 334],
-  [0.936, 180, 87, 122, 0, 0, 366, 0, 36, 0.09, 334],
-  [0.966, 180, 12, 27, 0, 2.6, 346, 0, 40, 0, 334],
-  [1, 180, 3.2, 16.4, 0, 1.75, 372.5, 0, 44, 0, 334],
-];
+export const START = 0.003, GONE = 0.15; // the car starts to roll; the room is out of sight
+
+// p, azimuth (0 = in front of the nose), elevation, radius, target x y z, follow car, fov, screen shift, car z.
+// The car pulls out of the room, then keeps rolling through the chapters until the open road. What the camera stops at depends on the car.
+const rows = ({ flare, rig: { wheel: [wx, wy, wz], deck: [dy, dz, dr], pipe: [px, py, pz] } }) => {
+  const lx = flare[0] - 0.24, ly = flare[1] - 0.02, lz = flare[2] - 0.28;
+  return [
+    [START, -50, 7, 8.6, 0, 0.62, 0, 1, 31, 0, ZH],
+    [0.018, -37, 6, 9.6, 0, 0.62, 0, 1, 31, 0, -95],
+    [0.032, -16, 5, 10.4, 0, 0.62, 0, 1, 32, 0.02, -86.5],
+    [0.048, 14, 6, 9.6, 0, 0.62, 0, 1, 32, 0.09, -66],
+    [0.066, 37, 7, 8.4, 0, 0.62, 0, 1, 32, 0.16, -46],
+    [0.08, 33, 7, 7.4, 0, 0.62, 0, 1, 32, 0.17, -43.6],
+    [0.13, 28, 7, 7.0, 0, 0.62, 0, 1, 32, 0.17, -39.5],
+    [0.165, 9, 6, 4.9, 0, 0.55, 1.1, 1, 32, 0.17, -37],
+    [0.215, 5, 6, 4.6, 0, 0.55, 1.1, 1, 32, 0.17, -33.4],
+    [0.247, 30, 12, 3.3, lx, ly, lz, 1, 30, 0.14, -31],
+    [0.29, 37, 13, 3.05, lx, ly, lz, 1, 30, 0.14, -27.8],
+    [0.322, 60, 15, 5.3, 0.2, 0.6, 0.35, 1, 32, 0.13, -25.4],
+    [0.36, 67, 15, 5.0, 0.2, 0.6, 0.35, 1, 32, 0.13, -22.6],
+    [0.392, 80, 5, 3.0, wx, wy, wz, 1, 30, 0.16, -20.3],
+    [0.43, 85, 5, 2.8, wx, wy, wz, 1, 30, 0.16, -17.5],
+    [0.45, 140, 32, 4.4, 0.2, 0.8, dz > 0 ? 0.4 : -0.2, 1, 32, 0.14, -16],
+    [0.472, 199, 50, 3.3 * dr, 0, dy, dz, 1, 32, 0.14, -14.4],
+    [0.515, 207, 54, 3.0 * dr, 0, dy, dz, 1, 32, 0.14, -11.2],
+    [0.55, 180, 10, 5.7, 0, 0.6, -1.5, 1, 32, 0, -8.7],
+    [0.592, 180, 9, 5.3, 0, 0.6, -1.5, 1, 32, 0, -5.6],
+    [0.622, 188, 6, 3.3, px, py, pz, 1, 32, 0.14, -3.4],
+    [0.668, 191, 6, 3.1, px, py, pz, 1, 32, 0.14, 0],
+    [0.702, 180, 9, 9.5, 0, 0.9, 0, 1, 36, 0, 6],
+    [0.762, 180, 11, 13, 0, 0.9, 0, 1, 42, 0, 95],
+    [0.806, 180, 15, 16, 0, 0.9, 4, 1, 42, 0, 182],
+    [0.85, 180, 72, 34, 0, 0, 6, 1, 36, 0, 246],
+    [0.88, 180, 82, 50, 0, 0, 12, 1, 36, 0, 300],
+    [0.906, 180, 87, 122, 0, 0, 366, 0, 36, 0.09, 334],
+    [0.936, 180, 87, 122, 0, 0, 366, 0, 36, 0.09, 334],
+    [0.966, 180, 12, 27, 0, 2.6, 346, 0, 40, 0, 334],
+    [1, 180, 3.2, 16.4, 0, 1.75, 372.5, 0, 44, 0, 334],
+  ];
+};
 // monotone cubic (PCHIP): never overshoots, so the camera cannot swing through the car; equal keys become holds
-const N = KEYS.length, W = KEYS[0].length, SL = KEYS.map(() => new Float64Array(W));
-for (let c = 1; c < W; c++) {
-  const h = [], d = [];
-  for (let i = 0; i < N - 1; i++) { h[i] = KEYS[i + 1][0] - KEYS[i][0]; d[i] = (KEYS[i + 1][c] - KEYS[i][c]) / h[i]; }
-  for (let i = 1; i < N - 1; i++) if (d[i - 1] * d[i] > 0) { const a = 2 * h[i] + h[i - 1], b = h[i] + 2 * h[i - 1]; SL[i][c] = (a + b) / (a / d[i - 1] + b / d[i]); }
-}
-const out = new Float64Array(W);
-export function sample(p) {
-  p = clamp(p, KEYS[0][0], 1); let i = 0; while (i < N - 2 && p > KEYS[i + 1][0]) i++;
-  const h = KEYS[i + 1][0] - KEYS[i][0], t = (p - KEYS[i][0]) / h, t2 = t * t, t3 = t2 * t;
-  for (let c = 1; c < W; c++) out[c] = (2 * t3 - 3 * t2 + 1) * KEYS[i][c] + (t3 - 2 * t2 + t) * h * SL[i][c] + (-2 * t3 + 3 * t2) * KEYS[i + 1][c] + (t3 - t2) * h * SL[i + 1][c];
-  return out;
+function path(KEYS) {
+  const N = KEYS.length, W = KEYS[0].length, SL = KEYS.map(() => new Float64Array(W)), out = new Float64Array(W);
+  for (let c = 1; c < W; c++) {
+    const h = [], d = [];
+    for (let i = 0; i < N - 1; i++) { h[i] = KEYS[i + 1][0] - KEYS[i][0]; d[i] = (KEYS[i + 1][c] - KEYS[i][c]) / h[i]; }
+    for (let i = 1; i < N - 1; i++) if (d[i - 1] * d[i] > 0) { const a = 2 * h[i] + h[i - 1], b = h[i] + 2 * h[i - 1]; SL[i][c] = (a + b) / (a / d[i - 1] + b / d[i]); }
+  }
+  return (p) => {
+    p = clamp(p, KEYS[0][0], 1); let i = 0; while (i < N - 2 && p > KEYS[i + 1][0]) i++;
+    const h = KEYS[i + 1][0] - KEYS[i][0], t = (p - KEYS[i][0]) / h, t2 = t * t, t3 = t2 * t;
+    for (let c = 1; c < W; c++) out[c] = (2 * t3 - 3 * t2 + 1) * KEYS[i][c] + (t3 - 2 * t2 + t) * h * SL[i][c] + (-2 * t3 + 3 * t2) * KEYS[i + 1][c] + (t3 - t2) * h * SL[i + 1][c];
+    return out;
+  };
 }
 
-const T0 = -84, T1 = 176, BZ = 350, BD = 52; // tunnel ends, building front and depth
+const BZ = 350, BD = 52; // building front and depth
 const VW = 'varying vec3 vW;void main(){vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}';
 const OUT = '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n';
 export const shaderMat = (fragmentShader, uniforms = {}, extra = {}) => new THREE.ShaderMaterial({ uniforms: { tNoise: noise, ...uniforms }, vertexShader: VW, fragmentShader: `varying vec3 vW;${NOISE}${fragmentShader}`.replace('//OUT', OUT), ...extra });
-export const lightMat = (hex, k) => new THREE.MeshBasicMaterial({ color: new THREE.Color(hex).multiplyScalar(k) });
 
-export function mergeBoxes(list) {
-  const P = [], Nn = [], I = [], v = new THREE.Vector3(), nm = new THREE.Matrix3();
-  for (const [w, h, d, m] of list) {
-    const g = new THREE.BoxGeometry(w, h, d), b = P.length / 3; nm.getNormalMatrix(m);
-    for (let i = 0; i < g.attributes.position.count; i++) { v.fromBufferAttribute(g.attributes.position, i).applyMatrix4(m); P.push(v.x, v.y, v.z); v.fromBufferAttribute(g.attributes.normal, i).applyMatrix3(nm).normalize(); Nn.push(v.x, v.y, v.z); }
-    for (const i of g.index.array) I.push(b + i);
-  }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(Nn, 3)); g.setIndex(I); return g;
-}
-export const at = (x, y, z, rx = 0, ry = 0, rz = 0) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(1, 1, 1));
-// a bar from a to b in the plane z
-export const bar = (ax, ay, bx, by, z, w, d) => { const L = Math.hypot(bx - ax, by - ay); return [L, w, d, at((ax + bx) / 2, (ay + by) / 2, z, 0, 0, Math.atan2(by - ay, bx - ax))]; };
-
-export function createDrive(core) {
+export function createDrive(core, slider) {
   const { scene } = core;
   const time = { value: 0 }, wide = { value: 0.1 }, bright = { value: 1 };
   const D = { p: 0, active: false };
@@ -124,7 +123,7 @@ void main(){vec2 q=vW.xz;float dist=length(cameraPosition-vW);
   // ---------------------------------------------------------------- road deck, tunnel floor: one mirror
   const uCar = { value: new THREE.Vector4(0, 0, 0, 0) }, uDoor = { value: 1 };
   const floor = new MirrorFloor({
-    width: 84, depth: 560, r0: 0.22, strength: 1, blur: 0.0045, lod: 1.4, uniforms: { uCar, uW: wide, uDoor },
+    width: 84, depth: 456 - T0, r0: 0.22, strength: 1, blur: 0.0045, lod: 1.4, uniforms: { uCar, uW: wide, uDoor },
     glsl: /* glsl */`uniform vec4 uCar;uniform float uW,uDoor;
 float gF; // pixel footprint along x, taken once outside every branch
 float ln(float d,float w){float f=gF;return 1.-smoothstep(w,w+f*1.3+.004,abs(d));}
@@ -159,7 +158,7 @@ vec4 floorBase(vec3 w){
   vec2 r=vec2(w.x/1.9,(w.z-(uCar.x-3.9))/2.3);float rd=exp(-dot(r,r))*uCar.z;c=mix(c,vec3(.62,.0,.004),min(1.,rd*1.15));g*=1.-.6*rd;
   return vec4(c,g);
 }` });
-  floor.position.set(0, 0, 176); floor.renderOrder = 4; scene.add(floor);
+  floor.position.set(0, 0, (456 + T0) / 2); floor.renderOrder = 4; scene.add(floor);
 
   // light posts: chevrons lying along the road
   const post = mergeBoxes([[0.16, 0.16, 3.1, at(0.62, 0.55, 1.35, -0.3, 0.42, 0)], [0.16, 0.16, 3.1, at(0.62, 0.12, -1.35, 0, -0.42, 0)]]);
@@ -185,58 +184,79 @@ vec4 floorBase(vec3 w){
   const crest = both(new THREE.Mesh(mergeBoxes([bar(-1.5, 9.4, 0, 10.9, -0.75, 0.6, 0.3), bar(0, 10.9, 1.5, 9.4, -0.75, 0.6, 0.3)]), lightMat(0xff4d12, 1.5))); building.add(crest);
 
   // parked cars: one draw call each
-  const bays = [-3, -2, -1, 1, 2, 3], order = [0, 2, 3, 1, 4, 0], parkPaint = ['#3f6fb5', '#15171b', '#0f5a35', '#4f86c9', '#e0a106', '#dfe3e6'];
+  const bays = [-3, -2, -1, 1, 2, 3], order = [5, 2, 3, 1, 4, 0], parkPaint = ['#3f6fb5', '#15171b', '#0f5a35', '#4f86c9', '#e0a106', '#dfe3e6'];
   D.parked = bays.map((b, i) => { const car = new Car(CARS[order[i]].id, { paint: parkPaint[i], full: false, lodVisible: true }); car.group.position.set(b * 3.4, 0, 334); building.parent.add(car.group); return car; });
 
   // ---------------------------------------------------------------- hero car
-  const hc = CARS[5], hero = new Car(hc.id, { paint: hc.paint.slider, accent: hc.paint.sliderAccent, reveal: true }); hero.addFlares(...hc.flare); scene.add(hero.group);
-  // exhaust: two flames and a puff of smoke
-  const flames = [-0.13, 0.13].map((x) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: flareTexture(), blending: THREE.AdditiveBlending, depthWrite: false, color: 0xbfd8ff })); s.position.set(x, 0.39, -2.45); s.visible = false; s.renderOrder = 6; hero.group.add(s); return s; });
+  // Not a copy: it is the car from the gear-lever room, so whichever one is on show makes the whole trip.
+  const paths = CARS.map((c) => path(rows(c))), PSI = YAW + TURN; let hero = null, sample = paths[0], pipes = CARS[0].rig.pipes, lastZ = null;
+  // exhaust: two flames and a puff of smoke, handed over with the car
+  const fx = new THREE.Group();
+  const flames = [0, 1].map(() => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: flareTexture(), blending: THREE.AdditiveBlending, depthWrite: false, color: 0xbfd8ff })); s.visible = false; s.renderOrder = 6; fx.add(s); return s; });
   const SM = 28, sp = new Float32Array(SM * 3), sa = new Float32Array(SM), smoke = [];
   const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(sp, 3)); sg.setAttribute('a', new THREE.BufferAttribute(sa, 1));
   const smokePts = new THREE.Points(sg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uH: { value: 900 } }, vertexShader: 'attribute float a;varying float vA;uniform float uH;void main(){vA=a;vec4 m=modelViewMatrix*vec4(position,1.);gl_PointSize=uH*(.28+1.1*(1.-a))/-m.z;gl_Position=projectionMatrix*m;}', fragmentShader: 'varying float vA;void main(){float d=length(gl_PointCoord-.5);float s=1.-smoothstep(.05,.5,d);gl_FragColor=vec4(vec3(.62,.68,.78),s*vA*.2);}' }));
-  smokePts.visible = false; smokePts.frustumCulled = false; smokePts.renderOrder = 4; hero.group.add(smokePts);
+  smokePts.visible = false; smokePts.frustumCulled = false; smokePts.renderOrder = 4; fx.add(smokePts);
   D.revT = 9;
-  D.rev = () => { D.revT = 0; smoke.length = 0; for (let i = 0; i < SM; i++) smoke.push({ d: Math.random() * 0.35, x: (Math.random() < 0.5 ? -0.13 : 0.13), v: [(Math.random() - 0.5) * 0.7, 0.15 + Math.random() * 0.5, -1.1 - Math.random() * 1.6] }); };
+  D.rev = () => { D.revT = 0; smoke.length = 0; for (let i = 0; i < SM; i++) smoke.push({ d: Math.random() * 0.35, o: pipes[i % 2], v: [(Math.random() - 0.5) * 0.7, 0.15 + Math.random() * 0.5, -1.1 - Math.random() * 1.6] }); };
 
-  let lastZ = 0;
-  Object.assign(D, {
-    hero, floor, outside, building, tube, portal,
+  const from = { position: new THREE.Vector3(), look: new THREE.Vector3() };
+  const D2 = {
+    get hero() { return hero; }, index: -1, floor, outside, building, tube, portal,
+    setHero(i) {
+      D.index = i; hero = slider.slots[i].car; sample = paths[i]; pipes = CARS[i].rig.pipes; lastZ = null; hero.group.add(fx); flames.forEach((f, k) => f.position.set(...pipes[k])); smoke.length = 0; D.revT = 9;
+      // the car that just arrived is not already standing in one of the other bays
+      let k = 0; const rest = order.filter((o) => o !== i); rest.push(rest[0]); D.parked.forEach((c) => c.setModel(CARS[rest[k++]].id));
+    },
     // p drives everything; returns true while something still moves on its own
     update(p, dt) {
       const k = sample(p), z = k[10]; D.p = p;
-      hero.group.position.z = z; hero.spin(z - lastZ); const v = Math.abs(z - lastZ); lastZ = z;
-      const drive = smooth(0.69, 0.72, p), lamps = smooth(0.232, 0.275, p);
-      hero.reveal.value = p < 0.055 ? 1 : lamps;
-      hero.setLights(Math.max(0.55 + 0.45 * lamps, drive), Math.max(0.35, smooth(0.5, 0.55, p)));
-      if (hero.flares) for (const f of hero.flares) { const front = p < 0.06 ? 1 : p < 0.44 ? 0.5 * lamps : 0; f.material.opacity = front; f.visible = front > 0.02; }
-      uCar.value.set(z, drive * (1 - 0.6 * smooth(0.89, 0.92, p)), drive * (1 - smooth(0.89, 0.92, p)) , 0);
+      if (lastZ === null) lastZ = z;
+      const l = lane(z), v = Math.abs(z - lastZ); hero.spin((z - lastZ) / Math.cos(l.yaw)); hero.steer(l.steer); lastZ = z;
+      // weight goes to the back under power and to the front when it eases off
+      const pitch = -0.02 * smooth(START, 0.012, p) * (1 - smooth(0.036, 0.052, p)) + 0.012 * smooth(0.048, 0.06, p) * (1 - smooth(0.064, 0.09, p)) - 0.013 * smooth(0.69, 0.705, p) * (1 - smooth(0.76, 0.8, p));
+      slider.move({ x: l.x - X0, z: z - ZH, yaw: l.yaw - PSI, pitch });
+      const drive = smooth(0.69, 0.72, p), lamps = smooth(0.232, 0.275, p), early = 1 - smooth(0.1, 0.15, p);
+      if (hero.reveal) hero.reveal.value = Math.max(early, lamps);
+      hero.setLights(Math.max(early, 0.45 + 0.55 * lamps, drive), Math.max(0.35, 0.5 * early, smooth(0.5, 0.55, p)));
+      if (hero.flares) for (const f of hero.flares) { const front = p < 0.44 ? Math.max(0.95 * early, 0.5 * lamps) : 0; f.material.opacity = front; f.visible = front > 0.02; }
+      uCar.value.set(z, Math.max(drive * (1 - 0.6 * smooth(0.89, 0.92, p)), 0.3 * smooth(0.02, 0.034, p) * (1 - smooth(0.07, 0.12, p))), drive * (1 - smooth(0.89, 0.92, p)) , 0);
       wide.value = 0.055 + 0.21 * smooth(0.68, 0.76, p); bright.value = 1 + 0.7 * smooth(0.7, 0.78, p);
       tunnel.uRibW.value = wide.value + 0.03;
-      tunnel.uTun.value = 1 - smooth(150, 178, z);
+      tunnel.uTun.value = smooth(T0 - 5, T0 + 7, z) * (1 - smooth(150, 178, z));
       time.value += dt * (p > 0.78 && p < 0.97 ? 1 : 0);
-      const near = p < 0.985, out = p > 0.69 && near; outside.visible = out; building.visible = p > 0.72 && near; floor.visible = hero.group.visible = near; tube.visible = cap.visible = p < 0.87;
+      const near = p < 0.985, out = p > 0.69 && near; outside.visible = out; building.visible = p > 0.72 && near; floor.visible = hero.group.visible = near; tube.visible = p < 0.87; cap.visible = p < 0.87 && p >= GONE;
       D.parked.forEach((c) => { c.group.visible = p > 0.8 && p < 0.976; }); D.roof.visible = p < 0.962; posts.visible = p < 0.95;
-      floor.shade([{ x: 0, z, yaw: 0, s: 1 }, ...(p > 0.8 ? D.parkShade : [])]);
+      floor.shade([{ x: l.x, z, yaw: l.yaw, s: 1 }, ...(p > 0.8 ? D.parkShade : [])]);
       let live = v > 1e-5;
       if (D.revT < 1.6) {
         D.revT += dt; live = true; const f = D.revT < 0.75 ? (0.35 + Math.random() * 0.9) * (1 - D.revT / 0.8) : 0;
         flames.forEach((s) => { s.visible = f > 0.02; const q = 0.7 + f * 1.4; s.scale.set(q, q, 1); s.material.opacity = Math.min(1, f * 1.5); s.material.color.set(Math.random() > 0.45 ? 0xbcd6ff : 0xffa050); });
-        smokePts.visible = D.revT < 1.55; smoke.forEach((s, i) => { const t = Math.max(0, D.revT - s.d), l = clamp(1 - t / 1.15); sp[i * 3] = s.x + s.v[0] * t; sp[i * 3 + 1] = 0.4 + s.v[1] * t; sp[i * 3 + 2] = -2.4 + s.v[2] * t * (1 - t * 0.3); sa[i] = t > 0 ? l : 0; });
+        smokePts.visible = D.revT < 1.55; smoke.forEach((s, i) => { const t = Math.max(0, D.revT - s.d), l = clamp(1 - t / 1.15); sp[i * 3] = s.o[0] + s.v[0] * t; sp[i * 3 + 1] = s.o[1] + 0.02 + s.v[1] * t; sp[i * 3 + 2] = s.o[2] + s.v[2] * t * (1 - t * 0.3); sa[i] = t > 0 ? l : 0; });
         sg.attributes.position.needsUpdate = sg.attributes.a.needsUpdate = true; smokePts.material.uniforms.uH.value = core.height * core.scale;
       } else { smokePts.visible = false; }
       return live;
     },
-    pose(p, cam) {
+    // room: writes the gear-lever camera. Leaving it, the camera first closes in on the lane, then runs ahead of the car.
+    pose(p, cam, room) {
       const k = sample(p), az = k[1] * Math.PI / 180, el = k[2] * Math.PI / 180, port = core.portrait;
       const top = smooth(40, 80, k[2]), r = k[3] * (port ? 1.5 + 0.55 * smooth(0.5, 0.56, p) * (1 - smooth(0.69, 0.74, p)) + 1.05 * smooth(0.86, 0.9, p) * (1 - smooth(0.945, 0.97, p)) : 1), tz = k[6] + k[7] * k[10];
       cam.look.set(k[4], k[5], tz);
       cam.position.set(k[4] + r * Math.sin(az) * Math.cos(el), Math.max(0.34, k[5] + r * Math.sin(el)), tz + r * Math.cos(az) * Math.cos(el));
+      // a phone needs more distance than the tunnel is wide: slide along the wall instead of going through it
+      const walls = (x) => (port ? x / (1 + (x / 5.7) ** 6) ** (1 / 6) : x); if (p >= 0.075 && p < 0.7) cam.position.x = walls(cam.position.x);
       cam.fov = k[8]; cam.sx = port ? 0 : k[9] + (p < 0.69 ? Math.max(0, 1.78 - core.width / core.height) * 0.3 : 0); cam.sy = port && p < 0.69 ? 0.13 : 0; cam.top = top;
+      if (p < 0.075) {
+        const l = lane(k[10]); cam.position.x = walls(cam.position.x + l.x); cam.look.x += l.x; room(from);
+        const side = smooth(START, port ? 0.021 : 0.027, p), along = smooth(port ? 0.006 : START, port ? 0.032 : 0.034, p), eye = smooth(START, 0.024, p), mix = THREE.MathUtils.lerp;
+        cam.position.set(mix(from.position.x, cam.position.x, side), mix(from.position.y, cam.position.y, side), mix(from.position.z, cam.position.z, along));
+        cam.look.lerpVectors(from.look, cam.look, eye); cam.fov = mix(from.fov, cam.fov, along); cam.sx *= along; cam.sy *= smooth(0.02, 0.066, p);
+      }
       if (D.revT < 0.6 && !D.calm) { const s = 0.006 * (1 - D.revT / 0.6); cam.position.x += (Math.random() - 0.5) * s; cam.position.y += (Math.random() - 0.5) * s; }
     },
-    setVisible(v) { D.active = v; hero.group.visible = v; floor.visible = v; if (!v) { tube.visible = cap.visible = outside.visible = building.visible = false; D.parked.forEach((c) => { c.group.visible = false; }); tunnel.uTun.value = 0; } },
-  });
+    setVisible(v) { D.active = v; floor.visible = v; if (!v) { tube.visible = cap.visible = outside.visible = building.visible = false; D.parked.forEach((c) => { c.group.visible = false; }); tunnel.uTun.value = 0; } },
+  };
+  Object.defineProperties(D, Object.getOwnPropertyDescriptors(D2));
   D.parkShade = bays.map((b) => ({ x: b * 3.4, z: 334, yaw: 0, s: 1 }));
   return D;
 }

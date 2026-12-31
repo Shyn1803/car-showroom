@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 
+const TURN = -Math.PI / 2; // the gear-lever room stands at a right angle to the road
+
 // Layer 0: what the camera sees. Layer 1: what the wet floor sees.
 export const REFLECT = 1;
 export const both = (o) => { o.layers.enable(REFLECT); return o; };
@@ -67,8 +69,8 @@ const shell = (scene, hex, r = 30) => scene.add(new THREE.Mesh(new THREE.SphereG
 // Small light rigs baked to PMREM once: image-based light costs one texture lookup, real lights cost far more.
 export function buildEnvironments(renderer) {
   const pm = new THREE.PMREMGenerator(renderer), out = {};
-  const bake = (name, fn, blur = 0.015) => {
-    const s = new THREE.Scene(); fn(s); out[name] = pm.fromScene(s, blur, 0.1, 100).texture;
+  const bake = (name, fn, turn = 0, blur = 0.015) => {
+    const s = new THREE.Scene(); fn(s); s.rotation.y = turn; out[name] = pm.fromScene(s, blur, 0.1, 100);
     s.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); });
   };
   bake('studio', (s) => {
@@ -78,7 +80,7 @@ export function buildEnvironments(renderer) {
     panel(s, 0.8, 8, -12, 4, 4, glow(0xffffff, 6), [0, 2, 0]);
     panel(s, 1.6, 9, 13, 5, 3, glow(0xfff0e0, 5), [0, 2, 0]);
     panel(s, 60, 60, 0, -3, 0, glow(0x8d8f92, 0.55), [0, 10, 0]);
-  });
+  }, TURN);
   bake('dark', (s) => {
     shell(s, 0x1a1c20);
     panel(s, 26, 0.6, 0, 7, -7, glow(0xcfe2ff, 16), [0, 0, 0]);
@@ -86,7 +88,7 @@ export function buildEnvironments(renderer) {
     panel(s, 0.5, 7, -11, 4, 5, glow(0xffffff, 9), [0, 1, 0]);
     panel(s, 0.7, 7, 12, 4, 6, glow(0xffe6d0, 7), [0, 1, 0]);
     panel(s, 60, 60, 0, -3, 0, glow(0x1a1b1e, 0.8), [0, 10, 0]);
-  });
+  }, TURN);
   bake('tunnel', (s) => {
     shell(s, 0x3a3c40);
     for (let i = -4; i <= 4; i++) { if (i) { panel(s, 9, 0.3, 0, 6.5, i * 4, glow(0xffffff, 7), [0, 0, i * 4]); for (const x of [-7, 7]) panel(s, 0.3, 4, x, 2.5, i * 4, glow(0xffffff, 6), [0, 2.5, i * 4]); } }
@@ -108,6 +110,28 @@ export function buildEnvironments(renderer) {
   });
   pm.dispose();
   return out;
+}
+
+// Cross-fade of two light rigs, so reflections on the bodywork flow from one place to the next instead of switching.
+// A baked rig is a cube map with one level per roughness: 36 tiny draws blend all of it, and only while the mix changes.
+export function createEnvMixer(renderer) {
+  const u = { a: { value: null }, b: { value: null }, t: { value: 0 }, lod: { value: 0 }, face: { value: new THREE.Matrix3() } }, cam = new THREE.Camera(), scene = new THREE.Scene(); let rt = null, key = '';
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: u, depthTest: false, depthWrite: false, vertexShader: 'uniform mat3 face;varying vec3 v;void main(){v=face*vec3(position.xy,1.);gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: 'uniform samplerCube a,b;uniform float t,lod;varying vec3 v;void main(){gl_FragColor=vec4(mix(textureLod(a,v,lod).rgb,textureLod(b,v,lod).rgb,t),1.);}' }));
+  quad.frustumCulled = false; scene.add(quad);
+  // rows: x, y, z of the direction as a function of (s, t, 1), in the order +x -x +y -y +z -z
+  const faces = [[0, 0, 1, 0, -1, 0, -1, 0, 0], [0, 0, -1, 0, -1, 0, 1, 0, 0], [1, 0, 0, 0, 0, 1, 0, 1, 0], [1, 0, 0, 0, 0, -1, 0, -1, 0], [1, 0, 0, 0, -1, 0, 0, 0, 1], [-1, 0, 0, 0, -1, 0, 0, 0, -1]].map((m) => new THREE.Matrix3().set(...m));
+  return (from, to, k) => {
+    k = Math.round(k * 64) / 64; if (k <= 0) return from; if (k >= 1) return to;
+    const a = from.texture, b = to.texture, id = `${a.uuid}${b.uuid}${k}`;
+    if (!rt) {
+      rt = new THREE.WebGLCubeRenderTarget(from.width, { type: THREE.HalfFloatType, colorSpace: THREE.LinearSRGBColorSpace, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: false, depthBuffer: false });
+      a.mipmaps.forEach((m) => rt.texture.mipmaps.push({ width: m.width, height: m.height })); rt.texture.isPMREMTexture = true;
+    }
+    if (id === key) return rt; key = id; u.a.value = a; u.b.value = b; u.t.value = k;
+    const auto = renderer.autoClear; renderer.autoClear = false;
+    for (let lod = 0; lod < a.mipmaps.length; lod++) { rt.viewport.set(0, 0, from.width >> lod, from.width >> lod); u.lod.value = lod; for (let f = 0; f < 6; f++) { u.face.value.copy(faces[f]); renderer.setRenderTarget(rt, f, lod); renderer.render(scene, cam); } }
+    renderer.setRenderTarget(null); renderer.autoClear = auto; return rt;
+  };
 }
 
 // Value noise (r) and 4-octave fbm (g) baked once into a tiling texture: two fetches replace ~60 hash evaluations per pixel,

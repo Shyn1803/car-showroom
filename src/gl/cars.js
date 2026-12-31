@@ -77,7 +77,7 @@ export class Car {
       // skin first, cabin and engine last: what the bodywork hides is then rejected before it is shaded
       o.material = m; o.renderOrder = m.transparent ? 2 : isPaint.test(src.name) ? 0 : /interior|int_color|details_int|base_mat|calliper|light/i.test(src.name) ? 2 : 1;
     });
-    for (const n of ['wheel_fl', 'wheel_fr', 'wheel_rl', 'wheel_rr']) { const w = root.getObjectByName(n); if (w) this.wheels.push(w); }
+    for (const n of ['wheel_fl', 'wheel_fr', 'wheel_rl', 'wheel_rr']) { const w = root.getObjectByName(n); if (w) { w.rotation.order = 'YXZ'; this.wheels.push(w); } }
     this.full = root; this.body = root.getObjectByName('body'); this.group.add(root);
   }
   dress(src, isPaint, paint) {
@@ -140,6 +140,9 @@ export class Car {
       sp.position.set(s * x, y, z); sp.scale.set(size, size, 1); sp.renderOrder = 5; this.group.add(sp); return sp;
     });
   }
+  steer(a) { for (const w of this.wheels) if (/_f/.test(w.name)) w.rotation.y = a; }
+  // distant cars are one mesh each: showing another model is a change of geometry
+  setModel(id) { if (id === this.id) return; this.id = id; const m = lib[id].lod.children[0]; this.lod.geometry = m.geometry; this.lod.position.copy(m.position); this.lod.quaternion.copy(m.quaternion); this.lod.scale.copy(m.scale); }
   spin(dist) { const a = dist / 0.35; for (const w of this.wheels) w.rotation.x += a; }
 }
 
