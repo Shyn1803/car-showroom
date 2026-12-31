@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { CARS, CREDITS } from './data.js';
 import { chapters as story } from './stories.js';
-import { eur, getLang, num, pick, t } from './i18n.js';
+import { getLang, num, pick, t } from './i18n.js';
 import { clamp } from './gl/core.js';
 
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -79,7 +79,7 @@ export function createUI(on) {
   // the headline owns its corner: a label that drifts over it steps aside
   const head = { x: 0, w: 0, h: 0, b: 0 }, h2 = $('.pick h2');
   ui.measure = () => { const r = document.createRange(); r.selectNodeContents(h2); const w = r.getBoundingClientRect().width, a = h2.offsetHeight, p = h2.parentElement; head.x = p.offsetLeft; head.w = w; head.h = a + 30; head.b = innerHeight - p.offsetTop + 10; };
-  const texts = () => labels.forEach((l) => { $('span', l.b).textContent = eur(l.d.price); l.w = l.b.offsetWidth || 150; });
+  const texts = () => labels.forEach((l) => { $('span', l.b).textContent = `${num(l.d.hp)} ${t('hp')}`; l.w = l.b.offsetWidth || 150; });
   ui.project = (core, hover) => {
     const W = core.width, H = core.height, m = 14, used = [{ x: head.w / 2 + head.x, y: H - head.b, w: head.w, h: head.h }];
     const list = labels.map((l) => { v.copy(l.c.anchor); const dist = v.distanceTo(core.camera.position); v.project(core.camera); return { l, x: (v.x * 0.5 + 0.5) * W, y: (-v.y * 0.5 + 0.5) * H, back: v.z > 1, dist, pr: (l.c.s.below ? 0 : 1) + (l.c.id === hover ? -2 : 0) + (document.activeElement === l.b ? -3 : 0) }; }).sort((a, b) => a.pr - b.pr || a.dist - b.dist);
@@ -99,9 +99,9 @@ export function createUI(on) {
 
   // ------------------------------------------------ spec sheet
   ui.sheet = (id) => {
-    ui.sheetId = id; const el = $('#sheet'); if (!id) return; const held = el.contains(document.activeElement); const c = CARS.find((k) => k.id === id); let i = 3;
-    const rows = [[t('year'), c.year], [t('km'), `${num(c.km)} km`], [t('power'), `${num(c.hp)} ${t('hp')}`], [t('sprint'), `${dec(c.sprint)} s`], [t('vmax'), `${num(c.vmax)} km/h`], [t('torque'), `${num(c.nm)} Nm`], [t('engine'), pick(c.engine)], [t('gearbox'), pick(c.gearbox)], [t('colour'), pick(c.colour)]];
-    el.innerHTML = `<button id="back" style="--i:0"><svg viewBox="0 0 24 12"><path d="M7 1 1.5 6 7 11M2 6h22"/></svg>${esc(t('back'))}</button><h2 style="--i:1">${esc(c.name)}</h2><p class="eur" style="--i:2">${eur(c.price)}</p>${rows.map(([a, b]) => `<div class="row" style="--i:${i++}"><span>${esc(a)}</span><b>${esc(b)}</b></div>`).join('')}<p class="note" style="--i:${i}">${esc(t('example'))}</p>`;
+    ui.sheetId = id; const el = $('#sheet'); if (!id) return; const held = el.contains(document.activeElement); const c = CARS.find((k) => k.id === id); let i = 2;
+    const rows = [[t('power'), `${num(c.hp)} ${t('hp')}`], [t('sprint'), `${dec(c.sprint)} s`], [t('vmax'), `${num(c.vmax)} km/h`], [t('torque'), `${num(c.nm)} Nm`], [t('engine'), pick(c.engine)], [t('gearbox'), pick(c.gearbox)], [t('colour'), pick(c.colour)]];
+    el.innerHTML = `<button id="back" style="--i:0"><svg viewBox="0 0 24 12"><path d="M7 1 1.5 6 7 11M2 6h22"/></svg>${esc(t('back'))}</button><h2 style="--i:1">${esc(c.name)}</h2>${rows.map(([a, b]) => `<div class="row" style="--i:${i++}"><span>${esc(a)}</span><b>${esc(b)}</b></div>`).join('')}`;
     $('#back').addEventListener('click', () => on.open(null)); if (held) $('#back').focus({ preventScroll: true });
   };
 
@@ -131,7 +131,7 @@ export function createUI(on) {
   // No 3D: say why, then give the same content as a plain page.
   ui.fail = (m) => {
     root.dataset.act = 'text'; loader.remove();
-    $('main').innerHTML = `<div id="plain"><p class="msg" role="alert">${esc(m)}</p>${story(5).map((c) => `<section><h2>${pick(c.title).map(esc).join(' ')}</h2><p>${esc(pick(c.body))}</p></section>`).join('')}<h2>${esc(t('pick'))}</h2>${CARS.map((c) => `<section><h3>${esc(c.name)}</h3><p>${eur(c.price)}. ${esc(pick(c.engine))}, ${num(c.hp)} ${esc(t('hp'))}, 0-100 km/h ${dec(c.sprint)} s, ${num(c.vmax)} km/h.</p></section>`).join('')}<p>${esc(t('example'))}</p></div>`;
+    $('main').innerHTML = `<div id="plain"><p class="msg" role="alert">${esc(m)}</p>${story(5).map((c) => `<section><h2>${pick(c.title).map(esc).join(' ')}</h2><p>${esc(pick(c.body))}</p></section>`).join('')}<h2>${esc(t('pick'))}</h2>${CARS.map((c) => `<section><h3>${esc(c.name)}</h3><p>${esc(pick(c.engine))}, ${num(c.hp)} ${esc(t('hp'))}, 0-100 km/h ${dec(c.sprint)} s, ${num(c.vmax)} km/h.</p></section>`).join('')}</div>`;
   };
   ui.lang();
   return ui;

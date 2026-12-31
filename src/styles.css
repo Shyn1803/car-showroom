@@ -25,8 +25,6 @@ html:not([data-room]) #top::before { opacity: 1; }
 .brand svg { width: 27px; fill: none; stroke: currentColor; stroke-width: 2.1; }
 svg .s { stroke: var(--accent); }
 .brand b { font: 800 17px/1 var(--disp); font-stretch: 125%; letter-spacing: .01em; padding-top: 2px; }
-#top p { font-size: 12.5px; color: var(--dim); transition: opacity .4s; }
-html:not([data-act="slider"]) #top p { opacity: 0; }
 .tools { margin-left: auto; display: flex; gap: 26px; font-size: 13.5px; font-weight: 600; }
 .tools button { min-height: 40px; display: flex; align-items: center; gap: 9px; }
 .eq { display: flex; align-items: center; gap: 2px; height: 14px; }
@@ -123,13 +121,11 @@ html[data-act="car"] #sheet { visibility: visible; }
 @keyframes rise { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: none; } }
 #back { pointer-events: auto; display: flex; align-items: center; gap: 12px; font-weight: 600; font-size: 14px; min-height: 44px; }
 #back svg { width: 24px; fill: none; stroke: currentColor; stroke-width: 1.6; transition: transform .35s var(--ease); } #back:hover svg { transform: translateX(-5px); }
-#sheet h2 { font: 800 clamp(24px, 2.1vw, 36px)/1.06 var(--disp); font-stretch: 125%; letter-spacing: -.025em; margin-top: 10px; text-wrap: balance; }
-#sheet .eur { font: 700 clamp(18px, 1.5vw, 25px) var(--disp); font-stretch: 122%; color: var(--accent); margin: 7px 0 14px; }
+#sheet h2 { font: 800 clamp(24px, 2.1vw, 36px)/1.06 var(--disp); font-stretch: 125%; letter-spacing: -.025em; margin: 10px 0 18px; text-wrap: balance; }
 .row { display: flex; justify-content: space-between; gap: 20px; padding: clamp(6px, .95vh, 10px) 0; position: relative; font-size: 14px; }
 .row::before { content: ""; position: absolute; inset: 0 0 auto; height: 1px; background: var(--line); transform-origin: left; animation: draw 1s var(--ease) both; animation-delay: calc(var(--i) * 42ms + .3s); }
 @keyframes draw { from { transform: scaleX(0); } }
 .row span { color: var(--dim); } .row b { font-weight: 600; text-align: right; }
-#sheet .note { margin-top: 14px; font-size: 12.5px; color: var(--dim); }
 .step { position: absolute; right: calc(var(--pad) - 14px); bottom: calc(var(--pad) - 14px); display: flex; opacity: 0; transition: opacity .4s; }
 html[data-act="car"] .step { opacity: 1; } html[data-act="car"] .step button { pointer-events: auto; }
 
@@ -151,14 +147,14 @@ html[data-act="text"] :is(#gl, #track, #scrim, #snd, #lng) { display: none; }
 @media (max-width: 1020px) { #s-stats div:nth-child(n+3) { display: none; } .who { max-width: 38vw; } }
 @media (max-width: 760px) {
   .pick { max-width: none; right: var(--pad); }
-  #top p { display: none; } .tools { gap: 18px; }
+  .tools { gap: 18px; }
   .who { bottom: calc(var(--pad) + 178px); max-width: none; right: var(--pad); } .who > p:last-child { min-height: 0; } .hint { margin-bottom: 8px; }
   #s-stats { left: var(--pad); right: var(--pad); bottom: calc(var(--pad) + 112px); justify-content: space-between; gap: 8px; } #s-stats div:nth-child(n+3) { display: flex; } #s-stats dd { font-size: 16px; } #s-stats dt { font-size: 11px; }
   #gate { bottom: 14px; }
   .ch, .ch.wide { top: auto; bottom: calc(var(--pad) + 22px); width: calc(100vw - var(--pad) * 2); } .ch p { max-width: calc(100vw - var(--pad) * 2 - 104px); } .stats { gap: 14px 22px; margin-top: 16px; max-width: 72vw; }
   #gauge { width: 92px; } html[data-act="drive"] #scrim.on { opacity: 1; background: linear-gradient(0deg, rgba(4,5,8,.86), rgba(4,5,8,.5) 32%, transparent 52%); }
   html[data-act="car"] #scrim { background: linear-gradient(0deg, rgba(4,5,8,.95) 42%, transparent 66%); }
-  #sheet { top: auto; bottom: calc(var(--pad) * .8); transform: none; width: calc(100vw - var(--pad) * 2); } .row { padding: 4.5px 0; font-size: 13px; } #sheet .note { margin-top: 8px; } #back { min-height: 40px; } #sheet .eur { margin: 3px 0 8px; }
+  #sheet { top: auto; bottom: calc(var(--pad) * .8); transform: none; width: calc(100vw - var(--pad) * 2); } .row { padding: 4.5px 0; font-size: 13px; } #back { min-height: 40px; } #sheet h2 { margin-bottom: 10px; }
   .step { bottom: auto; top: 44%; } #labels b { font-size: 12px; }
 }
 @media (max-height: 620px) and (min-width: 761px) { .ch { top: 22%; } .row { padding: 3px 0; font-size: 13px; } }

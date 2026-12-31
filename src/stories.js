@@ -1,5 +1,5 @@
 // What each car says about itself on the way down the road. Same ten stops for everyone, so the camera and the scroll track are shared.
-// Figures come from the manufacturers' launch material. Price, mileage, power, sprint and torque are filled in from data.js.
+// Figures come from the manufacturers' launch material. Power, sprint and torque are filled in from data.js.
 import { CARS } from './data.js';
 
 // [enter, leave] on the scroll progress
@@ -99,11 +99,11 @@ const ROAD = { vi: ['Con đường', 'là của nó.'], en: ['It owns', 'the roa
 const HOME = ch(['Về nhà.'], ['Home.'], 'ĐỈNH có bảy chỗ đỗ trước cửa, một phòng trưng bày và một bãi đáp trực thăng trên nóc.', 'ĐỈNH has seven spaces at the door, a showroom inside and a helipad on the roof.');
 const vi = (n) => n.toLocaleString('de-DE'), en = (n) => n.toLocaleString('en-US');
 
-// The ten chapters of car i. Rarity or a defining figure first, price last.
+// The ten chapters of car i. The first one carries the car's defining figure.
 export function chapters(i) {
   const c = CARS[i], s = STORIES[c.id];
   const list = [...s.parts, { title: ROAD, body: s.road }, HOME].map((x, k) => ({ ...x, at: AT[k], wide: k === 6, rev: k === 7 }));
-  list[0].stats = [{ ...s.fact, at: 0.082 }, { ...fact(`${vi(c.km)} km`, `${en(c.km)} km`, 'đã lăn bánh', 'on the clock'), at: 0.095 }, { ...fact(`${vi(c.price)} €`, `€${en(c.price)}`, 'chưa gồm thuế', 'before tax'), at: 0.108 }];
+  list[0].stats = [{ ...s.fact, at: 0.088 }];
   list[5].stats = [fact(`${vi(c.hp)} mã lực`, `${en(c.hp)} hp`, 'công suất', 'power'), fact(`${c.sprint.toFixed(1).replace('.', ',')} s`, `${c.sprint.toFixed(1)} s`, '0-100 km/h', '0-100 km/h'), fact(`${vi(c.nm)} Nm`, `${en(c.nm)} Nm`, 'mô-men xoắn', 'torque')];
   return list;
 }
