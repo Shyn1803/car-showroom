@@ -1,0 +1,12 @@
+# only what the build needs goes up
+.agent-team
+.git
+assets-src
+dist
+node_modules
+pipeline
+reference
+shots
+README.md
+*.log
+.env*
