@@ -42,7 +42,7 @@ const desktop = async () => {
   await p.keyboard.press('Escape'); await W(p, 1500); ok('close returns focus to the label', /Porsche/.test(await focus(p)), await focus(p));
   await p.evaluate(() => __app.goto(0.5)); await W(p, 400); await p.setViewportSize({ width: 1280, height: 720 }); await W(p, 500); q = await st(p); ok('resize mid-drive keeps the place', Math.abs(q.target - 0.5) < 0.004, q.target);
   // sound switched off mid-roar does not come back when switched on again
-  await p.evaluate(() => __app.goto(0.64)); await W(p, 300); await p.click('#snd'); await p.click('.revbtn'); await W(p, 200); await p.click('#snd'); await W(p, 1900); await p.click('#snd'); await W(p, 250); ok('sound back on starts silent', (await st(p)).sounding < 0.02, (await st(p)).sounding); await p.click('#snd');
+  await p.evaluate(() => __app.goto(0.64)); await W(p, 300); await p.click('#snd'); await p.click('.revbtn'); await W(p, 200); await p.click('#snd'); await W(p, 1900); await p.click('#snd'); await W(p, 2600); ok('sound back on settles to a tick-over', (await st(p)).sounding < 0.02, (await st(p)).sounding); await p.click('#snd');
   // drag, hold still, release: no leftover spin; a flick keeps turning, then the loop sleeps
   await p.evaluate(() => __app.goto(1)); await W(p, 300); await p.evaluate(() => __app.open('audi-r8')); await W(p, 1500);
   await p.mouse.move(800, 400); await p.mouse.down(); await p.mouse.move(700, 400, { steps: 4 }); await W(p, 400); await p.mouse.up(); ok('held drag leaves no spin', (await st(p)).spin === 0, await st(p));
@@ -62,13 +62,20 @@ const trip = async () => {
   const a = await grab(0.1494), b2 = await grab(0.1503); let worst = 0; for (let i = 0; i < a.length; i++) worst = Math.max(worst, Math.abs(a[i] - b2[i])); ok('the room does not pop out of the picture', worst < 8, [a, b2]);
   await p.context().close();
 };
+const voice = async () => { // what reaches the speakers, not what the code believes
+  const p = await (await b.newContext({ viewport: { width: 1280, height: 720 } })).newPage(); await p.addInitScript(() => { const C = AudioNode.prototype.connect; AudioNode.prototype.connect = function (d, ...a) { if (d === this.context.destination) { const n = window.__an = this.context.createAnalyser(); n.fftSize = 8192; C.call(this, n); } return C.call(this, d, ...a); }; });
+  await p.goto(url); await p.waitForFunction(() => window.__app?.state().running, null, { timeout: 40000 }); await p.waitForTimeout(2300);
+  const db = () => p.evaluate(async () => { let m = 0; for (let i = 0; i < 16; i++) { await new Promise((r) => setTimeout(r, 60)); if (!window.__an) continue; const d = new Float32Array(8192); __an.getFloatTimeDomainData(d); m = Math.max(m, Math.sqrt(d.reduce((s, x) => s + x * x, 0) / 8192)); } return Math.round(20 * Math.log10(m || 1e-9)); }), says = () => p.textContent('#snd span');
+  const r = [await db(), await says()]; await p.click('#snd'); r.push(await db(), await says()); await p.waitForTimeout(2600); r.push(await db()); await p.evaluate(() => __app.goto(1)); await p.waitForTimeout(1500); r.push(await db()); await p.evaluate(() => __app.goto(0)); await p.waitForTimeout(900); r.push(await db()); await p.click('#snd'); await p.waitForTimeout(500); r.push(await db(), await says());
+  ok('switching the sound on is heard at once, the parked car ticks over, the showroom is quiet', r[0] < -100 && r[2] > -30 && r[4] > -40 && r[5] < -70 && r[6] > -40 && r[7] < -70 && r[1] !== r[3] && r[8] === r[1], r); await p.context().close();
+};
 const others = async () => {
   let p = await open({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }); await p.evaluate(() => __app.goto(0.1)); await W(p, 400); const m = (await st(p)).sy; await p.evaluate(() => __app.goto(0)); await W(p, 400); ok('portrait offset cleared in the slider', m > 0.1 && (await st(p)).sy === 0, [m, (await st(p)).sy]); await p.context().close();
   p = await open({ viewport: { width: 390, height: 500 }, isMobile: true, hasTouch: true }); await p.evaluate(() => __app.goto(1)); await W(p, 500); await p.evaluate(() => __app.open('ferrari-sf90')); await W(p, 1500); await p.keyboard.press('Escape'); await W(p, 1600); const lab = await p.evaluate(() => { const e = document.activeElement, r = e.getBoundingClientRect(), h = document.querySelector('.pick h2').getBoundingClientRect(); return [e.innerText, e.style.opacity, e.tabIndex, r.bottom <= h.top + 14 || r.top >= h.bottom]; }); ok('focused label stays visible, clear of the headline', /SF90/.test(lab[0]) && lab[1] === '1' && lab[2] === 0 && lab[3], lab); await p.context().close();
   p = await open({ reducedMotion: 'reduce' }, '#xe/audi-r8'); ok('deep link focuses Back', await focus(p) === 'back', await focus(p)); await p.keyboard.press('Escape'); await W(p, 200); await p.evaluate(() => __app.open('bmw-m4')); await W(p, 120); ok('reduced motion: no camera flight', (await st(p)).glide === 1, await st(p)); await p.context().close();
   p = await open({}, '?p=abc&dpr=abc'); let q = await st(p); ok('bad parameters ignored', q.p === 0 && (await p.evaluate(() => __app.stats().dpr)) > 0.5, q); await p.context().close();
 };
-await Promise.all([desktop(), others(), trip()]);
+await Promise.all([desktop(), others(), trip(), voice()]);
 {
   const b2 = await chromium.launch({ channel: 'chrome', headless: true, args: ['--disable-gpu', '--disable-3d-apis'] }), p = await b2.newPage(); await p.goto(url); await W(p, 900);
   const r = await p.evaluate(() => ({ msg: document.querySelector('#plain .msg')?.textContent, n: document.querySelectorAll('#plain section').length, scrolls: document.documentElement.scrollHeight > innerHeight, cover: !!document.querySelector('#loader') })); ok('no WebGL: readable page', r.msg?.includes('WebGL') && r.n === 16 && r.scrolls && !r.cover, r); await p.screenshot({ path: path.join(process.env.SHOT || '.', 'nogl.png') }).catch(() => {}); await b2.close();

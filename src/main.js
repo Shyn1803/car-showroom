@@ -26,7 +26,7 @@ const ui = createUI({
   gear: (i) => change(i), step: (d) => change((slider.index + d + 6) % 6), rev: () => { drive.rev(); sound.rev(); core.dirty = true; },
   seek: (v) => scrollTo({ top: toS(v) * range(), behavior: reduced ? 'auto' : 'smooth' }), open: (id) => open(id), hover: (id) => { if (hall.live && !hall.open) { hall.hover = id; core.dirty = true; } },
   car: (d) => { if (hall.open) open(ORDER[(ORDER.indexOf(hall.open.id) + d + ORDER.length) % ORDER.length]); },
-  lang: () => { setLang(getLang() === 'vi' ? 'en' : 'vi'); ui.lang(); ui.chapters(p); fit(); if (p < GONE && !slider.busy) slider.show(slider.index); core.dirty = true; }, sound: () => sound.toggle(),
+  lang: () => { setLang(getLang() === 'vi' ? 'en' : 'vi'); ui.lang(); ui.chapters(p); fit(); if (p < GONE && !slider.busy) slider.show(slider.index); core.dirty = true; }, sound: () => { const v = sound.toggle(); core.dirty = true; return v; },
   again: () => { if (hall?.open) open(null); scrollTo({ top: 0, behavior: 'auto' }); },
 });
 
@@ -66,7 +66,7 @@ function step(dt) {
   if (!inSlider && drive.index !== slider.index) drive.setHero(slider.index); // the car on show is the car that drives
   if (!room && slider.busy) slider.show(slider.index); // nobody can see the rest of the gear change any more
   slider.group.visible = room; if (slider.update(wait ? dt * 2.5 : dt)) live = true;
-  const act0 = act; act = inSlider ? 'slider' : hall.open ? 'car' : inHall ? 'hall' : 'drive'; ui.act(act); if (act0 === 'drive' && act !== 'drive') sound.rest();
+  const act0 = act; act = inSlider ? 'slider' : hall.open ? 'car' : inHall ? 'hall' : 'drive'; ui.act(act); if (act0 === 'drive' && act !== 'drive') sound.rest(); sound.idle(act === 'slider' || act === 'drive');
   slider.shy.value = core.portrait ? 1 - smooth(START, 0.02, p) : 0; ui.room(p < 0.03); keep = ui.tick(dt);
   if (inSlider) {
     slider.pose(cam); cam.top = 0; slider.lit.value = 1; slider.shadows(); core.scene.environment = slider.env().texture; core.scene.environmentIntensity = 1; hall.group.visible = false;

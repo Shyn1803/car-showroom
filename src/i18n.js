@@ -1,5 +1,5 @@
 const T = {
-  sound: { vi: 'Âm thanh', en: 'Sound' }, other: { vi: 'EN', en: 'VI' }, otherLabel: { vi: 'Switch to English', en: 'Chuyển sang tiếng Việt' },
+  sound: { vi: 'Âm thanh: tắt', en: 'Sound: off' }, soundOn: { vi: 'Âm thanh: bật', en: 'Sound: on' }, other: { vi: 'EN', en: 'VI' }, otherLabel: { vi: 'Switch to English', en: 'Chuyển sang tiếng Việt' },
   scroll: { vi: 'Cuộn để xem gần hơn', en: 'Scroll for a closer look' },
   power: { vi: 'Công suất', en: 'Power' }, sprint: { vi: '0-100 km/h', en: '0-100 km/h' }, vmax: { vi: 'Tốc độ tối đa', en: 'Top speed' }, torque: { vi: 'Mô-men xoắn', en: 'Torque' }, hp: { vi: 'mã lực', en: 'hp' },
   engine: { vi: 'Động cơ', en: 'Engine' }, gearbox: { vi: 'Hộp số', en: 'Gearbox' }, colour: { vi: 'Màu', en: 'Colour' },
