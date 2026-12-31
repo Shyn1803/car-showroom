@@ -130,14 +130,15 @@ export function createUI(on) {
   };
   ui.tone = (v) => { root.dataset.tone = v; };
   let inRoom = null; ui.room = (v) => { if (v !== inRoom) { inRoom = v; root.toggleAttribute('data-room', v); } };
+  ui.sound = (v) => { $('#snd').setAttribute('aria-pressed', v); saySound(); };
   const saySound = () => { $('#snd span').textContent = t($('#snd').getAttribute('aria-pressed') === 'true' ? 'soundOn' : 'sound'); };
   ui.lang = () => {
     root.lang = getLang(); $$('[data-t]').forEach((e) => { e.textContent = t(e.dataset.t); }); saySound(); if (matchMedia('(hover: none)').matches) $('[data-t="pickBody"]').textContent = t('pickTouch'); $$('[data-aria]').forEach((e) => e.setAttribute('aria-label', t(e.dataset.aria))); $('#lng').setAttribute('aria-label', t('otherLabel'));
     gears.forEach((b, i) => b.setAttribute('aria-label', `${t('gear')} ${i + 1}: ${CARS[i].name}`)); build(); ui.slide(ui.car, false); ui.measure(); if (labels.length) texts(); if (ui.sheetId) ui.sheet(ui.sheetId);
   };
-  $('#credits ul').innerHTML = CREDITS.map(([a, b, l, u]) => `<li><a href="${u}" target="_blank" rel="noopener">${esc(a)}</a><small>${esc(b)}, ${esc(l)}</small></li>`).join('');
+  $('#credits ul').innerHTML = CREDITS.map(([a, b, l, u, k]) => `<li><a href="${u}" target="_blank" rel="noopener">${esc(a)}</a><small>${esc(b)}, ${esc(l)}${k ? `, <span data-t="${k}"></span>` : ''}</small></li>`).join('');
   $('#prev').addEventListener('click', () => on.step(-1)); $('#next').addEventListener('click', () => on.step(1)); $('#hprev').addEventListener('click', () => on.car(-1)); $('#hnext').addEventListener('click', () => on.car(1));
-  $('#lng').addEventListener('click', on.lang); $('#snd').addEventListener('click', () => { $('#snd').setAttribute('aria-pressed', on.sound()); saySound(); }); $('#again').addEventListener('click', on.again); $('#cred').addEventListener('click', () => $('#credits').showModal()); $('[data-home]').addEventListener('click', (e) => { e.preventDefault(); on.again(); });
+  $('#lng').addEventListener('click', on.lang); $('#snd').addEventListener('click', () => ui.sound(on.sound())); $('#again').addEventListener('click', on.again); $('#cred').addEventListener('click', () => $('#credits').showModal()); $('[data-home]').addEventListener('click', (e) => { e.preventDefault(); on.again(); });
   const loader = $('#loader'), outp = $('output', loader); let pc = 0;
   ui.load = (f) => { pc = Math.max(pc, f); loader.style.setProperty('--p', pc); outp.textContent = Math.round(pc * 100); };
   ui.ready = () => loader.classList.add('done');

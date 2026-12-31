@@ -3,7 +3,7 @@ import {chromium} from 'playwright-core';import path from 'path';import {serve} 
 const [,,dist,wh,secs='14']=process.argv,[W,H]=wh.split('x').map(Number);const s=await serve(path.resolve(dist));
 const b=await chromium.launch({channel:'chrome',headless:!process.env.HEADED,args:['--use-angle=d3d11','--enable-gpu','--ignore-gpu-blocklist','--hide-scrollbars']});const pg=await b.newPage({viewport:{width:W,height:H},deviceScaleFactor:+(process.env.DSF||1)});
 const cdp=await pg.context().newCDPSession(pg);if(process.env.CPU)await cdp.send('Emulation.setCPUThrottlingRate',{rate:+process.env.CPU});
-const t0=Date.now();await pg.goto(`http://127.0.0.1:${s.port}/index.html`);await pg.waitForFunction(()=>window.__app?.state().running,null,{timeout:40000});console.log('ready',Date.now()-t0,'ms');await pg.waitForTimeout(2600);
+const t0=Date.now();await pg.goto(`http://127.0.0.1:${s.port}/index.html`);await pg.waitForFunction(()=>window.__app?.state().running,null,{timeout:40000});console.log('ready',Date.now()-t0,'ms');await pg.waitForTimeout(2600);if(process.env.SND){await pg.click('#snd');await pg.waitForTimeout(2500)}
 const R=await pg.evaluate(async secs=>{
   const run=(dur,fn)=>new Promise(res=>{const d=[];let t0=performance.now(),l=t0;const f=n=>{d.push([n-l,fn((n-t0)/dur),__app.stats().calls,__app.stats().triangles]);l=n;n-t0<dur?requestAnimationFrame(f):res(d.slice(2))};requestAnimationFrame(f)});
   const gl=document.createElement('canvas').getContext('webgl2'),e=gl.getExtension('WEBGL_debug_renderer_info');const gpu=gl.getParameter(e.UNMASKED_RENDERER_WEBGL);

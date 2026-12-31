@@ -18,4 +18,15 @@ export const CREDITS = [
   ['2020 Ferrari SF90 Stradale', 'Ddiaz Design', 'CC BY-NC-SA 4.0', 'https://sketchfab.com/3d-models/2020-ferrari-sf90-stradale-4f29eca908de4facbac3ed6f9519c585'],
   ['2021 Bugatti Chiron Pur Sport', 'Ddiaz Design', 'CC BY-NC-SA 4.0', 'https://sketchfab.com/3d-models/2021-bugatti-chiron-pur-sport-f791c209b88249e9856a552672b64fea'],
   ['Low Poly Helicopter', 'antonmoek', 'CC BY 4.0', 'https://sketchfab.com/3d-models/none-5bbed2de9baa4a13a7faa72653b78b64'],
+  // engine recordings, cut and looped by pipeline/sounds.py
+  ['Audi R8 42 with Ragazzon exhaust', 'Ragazzon Official', 'CC BY 3.0', 'https://commons.wikimedia.org/wiki/File:Audi_R8_42_with_Ragazzon_exhaust_-_engine_and_exhaust_sound_(YouTube_W8Ii1a8dSNw).opus', 'edited'],
+  ['Lamborghini Huracan Performante with modified exhaust', 'Auto-chippen.nl (chiptuning)', 'CC BY 3.0', 'https://commons.wikimedia.org/wiki/File:Lamborghini_Huracan_Performante_with_modified_exhaust_-_engine_and_exhaust_sound_(YouTube_2kZ3XTsrgbA).opus', 'edited'],
+  ['BMW M4 Competition', 'LA VLOGS', 'CC BY 3.0', 'https://commons.wikimedia.org/wiki/File:BMW_M4_Competition_-_engine_and_exhaust_sound_(YouTube_cURoZmhp53c).opus', 'edited'],
+  ['BMW M3 Competition with Fi Exhaust', 'FiExhaust', 'CC BY 3.0', 'https://commons.wikimedia.org/wiki/File:BMW_M3_Competition_with_Fi_Exhaust_-_engine_and_exhaust_sound_(YouTube_kUIorGHpeVg).opus', 'edited'],
+  ['Mercedes-Benz AMG GT with Fi Exhaust', 'FiExhaust', 'CC BY 3.0', 'https://commons.wikimedia.org/wiki/File:Mercedes-Benz_AMG_GT_with_Fi_Exhaust_-_engine_and_exhaust_sound_(YouTube_7gjJqa_xtV0).opus', 'edited'],
+  ['Mercedes-Benz E 63 AMG (W213) with Fi Exhaust system', 'Never Stop Channel', 'CC BY 3.0', 'https://commons.wikimedia.org/wiki/File:Mercedes-Benz_E_63_AMG_(W213)_with_Fi_Exhaust_system_-_engine_and_exhaust_sound_(YouTube_IWHyD4y_q0g).opus', 'edited'],
+  ['Porsche 911 GT3 (992) with Fi Exhaust', 'CARSMANIA', 'CC BY 3.0', 'https://commons.wikimedia.org/wiki/File:Porsche_911_GT3_(992)_with_Fi_Exhaust_-_engine_and_exhaust_sound_(YouTube_-ZK8A1PT-4k).opus', 'edited'],
+  ['Porsche 911 GT3 RS (991)', 'Automotion Media', 'CC BY 3.0', 'https://commons.wikimedia.org/wiki/File:Porsche_911_GT3_RS_(991)_-_engine_and_exhaust_sound_(YouTube_otznJ2rBoks).opus', 'edited'],
+  ['Ferrari SF90 Spider with Novitec exhaust', 'NOVITEC', 'CC BY 3.0', 'https://commons.wikimedia.org/wiki/File:Ferrari_SF90_Spider_with_Novitec_exhaust_-_engine_and_exhaust_sound_(YouTube_ZdG3MnSECDY).opus', 'edited'],
+  ['Bugatti Chiron', 'aTOz', 'CC BY 3.0', 'https://commons.wikimedia.org/wiki/File:Bugatti_Chiron_-_engine_and_exhaust_sound_(YouTube_BtBU0O3j_ZE).opus', 'edited'],
 ];

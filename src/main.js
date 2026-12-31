@@ -12,6 +12,7 @@ import { createShowroom, ORDER } from './gl/showroom.js';
 import { createUI } from './ui.js';
 import { getLang, setLang, t } from './i18n.js';
 import { sound } from './audio.js';
+import { CARS } from './data.js';
 
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches, query = new URLSearchParams(location.search);
 history.scrollRestoration = 'manual';
@@ -26,13 +27,15 @@ const ui = createUI({
   gear: (i) => change(i), step: (d) => change((slider.index + d + 6) % 6), rev: () => { drive.rev(); sound.rev(); core.dirty = true; },
   seek: (v) => scrollTo({ top: toS(v) * range(), behavior: reduced ? 'auto' : 'smooth' }), open: (id) => open(id), hover: (id) => { if (hall.live && !hall.open) { hall.hover = id; core.dirty = true; } },
   car: (d) => { if (hall.open) open(ORDER[(ORDER.indexOf(hall.open.id) + d + ORDER.length) % ORDER.length]); },
-  lang: () => { setLang(getLang() === 'vi' ? 'en' : 'vi'); ui.lang(); ui.chapters(p); fit(); if (p < GONE && !slider.busy) slider.show(slider.index); core.dirty = true; }, sound: () => { const v = sound.toggle(); core.dirty = true; return v; },
+  lang: () => { setLang(getLang() === 'vi' ? 'en' : 'vi'); ui.lang(); ui.chapters(p); fit(); if (p < GONE && !slider.busy) slider.show(slider.index); core.dirty = true; }, sound: () => { sound.car(CARS[slider.index].id); const v = sound.toggle(); core.dirty = true; return v; },
   again: () => { if (hall?.open) open(null); scrollTo({ top: 0, behavior: 'auto' }); },
 });
 
+sound.onfail = () => ui.sound(false); sound.onwake = () => wake();
+
 function change(i) {
   if (act !== 'slider' || !slider.go(i)) return;
-  ui.shift(i, reduced); ui.slide(i, !reduced); sound.shift(); core.dirty = true;
+  ui.shift(i, reduced); ui.slide(i, !reduced); sound.car(CARS[i].id); sound.shift(); core.dirty = true;
   setTimeout(() => ui.tone(slider.tone()), reduced ? 0 : 330);
 }
 function open(id) {
@@ -179,7 +182,7 @@ function bind() {
 // Where the car on show is on the screen, in pixels: used by the layout checks.
 const carRect = (g) => { const v = new THREE.Vector3(), q = [Infinity, Infinity, -Infinity, -Infinity]; for (const x of [-0.95, 0.95]) for (const y of [0, 1.2]) for (const z of [-2.2, 2.2]) { v.set(x, y, z); g.localToWorld(v).project(core.camera); const X = (v.x + 1) / 2 * core.width, Y = (1 - v.y) / 2 * core.height; q[0] = Math.min(q[0], X); q[1] = Math.min(q[1], Y); q[2] = Math.max(q[2], X); q[3] = Math.max(q[3], Y); } return q; };
 window.__app = {
-  goto: jump, slide: (i, now) => { if (now) { slider.show(i); ui.shift(i, true); ui.slide(i, false); ui.tone(slider.tone()); } else change(i); }, open, state: () => ({ act, p, target, slide: slider?.index, hero: slider?.hero.car.id ?? null, z: slider?.hero.car.group.position.z, eye: core?.camera.position.toArray(), seen: slider?.hero.car.group.position.clone().setY(0.6).project(core.camera).toArray(), rect: slider && slider.hero.car.group.visible ? carRect(slider.hero.car.group) : null, busy: slider?.busy, open: hall?.open?.id ?? null, sy: cam.sy, glide: hall?.k, spin: hall?.orbit.vaz, sounding: sound.level, running, revving: (drive?.revT ?? 9) < 1.6, fuming: !!drive?.fuming, letter: slider?.hero.letters[0].position.y / slider?.hero.base }),
+  goto: jump, slide: (i, now) => { if (now) { slider.show(i); ui.shift(i, true); ui.slide(i, false); ui.tone(slider.tone()); } else change(i); }, open, state: () => ({ act, p, target, slide: slider?.index, hero: slider?.hero.car.id ?? null, z: slider?.hero.car.group.position.z, eye: core?.camera.position.toArray(), seen: slider?.hero.car.group.position.clone().setY(0.6).project(core.camera).toArray(), rect: slider && slider.hero.car.group.visible ? carRect(slider.hero.car.group) : null, busy: slider?.busy, open: hall?.open?.id ?? null, sy: cam.sy, glide: hall?.k, spin: hall?.orbit.vaz, sounding: sound.level, voice: sound.voice, running, revving: (drive?.revT ?? 9) < 1.6, fuming: !!drive?.fuming, letter: slider?.hero.letters[0].position.y / slider?.hero.base }),
   stats: () => ({ calls: core.renderer.info.render.calls, triangles: core.renderer.info.render.triangles, dpr: +core.scale.toFixed(2), cal: core.cal, fps: Math.round(core.fps), frames: core.frames, ticks, programs: core.renderer.info.programs.length, textures: core.renderer.info.memory.textures }), setDpr: (n) => core.setScale(n), draw: () => { core.dirty = true; },
   // GPU cost of the current view in ms: draw it n times, then force the queue to finish. `skip` leaves out the mirror pass or named groups.
   bench: (n = 24, skip = '') => {
